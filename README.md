@@ -39,7 +39,7 @@ Siderne ligger som skabeloner i `templates/` og bygges til `_site/`:
 | `tools/test_palette.py` | Holder farverne i teksten: rollerne i `site.css`, hvor sitets egne navne erklæres, stylesheetets form, temafarven i skabeloner og manifest, og at scripts ikke sætter stil |
 | `tools/check-release.py`, `tools/test_release.py` | Ugentlig kontrol af seneste ModelRig-release og tests af rapporteringen |
 | `tools/check-site.mjs` | Kontrol af det byggede site i CI |
-| `tools/check-palette.mjs` | Farvepåstandene spurgt i Chrome: mørk bund, guld primærknap, synlig fokusring, print. Køres af `check-site.mjs` |
+| `tools/check-palette.mjs` | Farvepåstandene spurgt i Chrome: mørk bund, guld primærknap, print, og at fokusringen faktisk bliver tegnet (billeder med og uden fokus). Køres af `check-site.mjs` |
 | `docs/qa/issue-6/` | Målinger og skærmbilleder fra rettelserne i [issue #6](https://github.com/Ternedal/Kaliv/issues/6) |
 
 Sitet har ingen eksterne ressourcer, og buildet har ingen afhængigheder ud over Python 3. [`tools/README.md`](tools/README.md) beskriver markører og filtre i skabelonerne.

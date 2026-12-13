@@ -7,10 +7,14 @@
 //
 //   - the page stands on the dark canvas;
 //   - the primary action is the gold button;
-//   - every element that can take focus shows a solid ring that stands out
-//     from what is behind it;
+//   - every element that can take focus gets a ring that is drawn;
 //   - nothing on a screen is drawn in the ink that is kept for print;
 //   - in print, all text is that ink and nothing has a background.
+//
+// The ring is the one claim a computed style cannot answer. `outline` can be
+// solid, three pixels wide and gold, and still not be drawn: clipped by
+// clip-path or by an ancestor, covered, or faded out. So the same piece of the
+// page is captured without focus and with it, and the pixels are compared.
 //
 // Run by tools/check-site.mjs. On its own: node tools/check-palette.mjs
 // (needs QA_TOOLS and CHROME_PATH, as check-site.mjs does, and a built _site).
@@ -21,60 +25,118 @@ import { resolve, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const PAGES = ['index.html', 'brief.html', 'hub.html', 'proofs.html', 'architecture.html', 'progress.html', 'download.html', '404.html', 'offline.html'];
-// WCAG 2.2, 1.4.11: a focus indicator needs 3:1 against the colours next to it.
+const FOCUSABLE = 'a[href], button, summary, [tabindex="0"]';
+// Captured around an element. The widest ring is 3 px, drawn 5 px out.
+const RING_MARGIN = 12;
+// WCAG 2.2, 1.4.11: a focus indicator needs 3:1. Here: each pixel of the ring
+// against the same pixel without focus, which is whatever is really behind it.
 const RING_CONTRAST = 3;
+// How much of the ring's own area has to be drawn that way. Rounded corners
+// and the soft edge of a line take some; a ring that is clipped, covered or
+// drawn on one side only falls far below.
+const RING_SHARE = 0.6;
 
 // Runs in the page. Colours are [r, g, b] or [r, g, b, a] from the computed style.
 const measure = () => {
   const rgb = value => (value.match(/[\d.]+/g) || []).map(Number);
-  const opaque = colour => colour.length === 3 || colour[3] > 0;
-  const luminance = colour => {
-    const [r, g, b] = colour.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  // What is behind an element: the first background that is not transparent, going outwards.
-  const ground = element => {
-    for (let e = element; e; e = e.parentElement) {
-      const colour = rgb(getComputedStyle(e).backgroundColor);
-      if (opaque(colour)) return colour.slice(0, 3);
-    }
-    return [255, 255, 255];
-  };
   const label = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : '');
-  const withText = [...document.querySelectorAll('body *')].filter(e =>
-    e.getClientRects().length && [...e.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim()));
-  const rings = [];
-  for (const element of document.querySelectorAll('a[href], button, summary, [tabindex="0"]')) {
-    if (!element.getClientRects().length) continue;
-    element.focus({ focusVisible: true });
-    if (document.activeElement !== element) continue;
-    const style = getComputedStyle(element);
-    const colour = rgb(style.outlineColor);
-    rings.push({
-      element: label(element),
-      shown: element.matches(':focus-visible'),
-      style: style.outlineStyle,
-      width: parseFloat(style.outlineWidth),
-      solid: colour.length === 3 || colour[3] === 1,
-      // The ring is drawn outside the element, so it stands on the parent's ground.
-      contrast: contrast(colour.slice(0, 3), ground(element.parentElement || element)),
-    });
-  }
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  const shown = [...document.querySelectorAll('body, body *')].filter(e => e.getClientRects().length);
   return {
     body: rgb(getComputedStyle(document.body).backgroundColor),
-    primary: [...document.querySelectorAll('.button.primary')].filter(e => e.getClientRects().length).map(e => {
+    primary: shown.filter(e => e.matches('.button.primary')).map(e => {
       const style = getComputedStyle(e);
       return { element: label(e), background: rgb(style.backgroundColor), colour: rgb(style.color) };
     }),
-    rings,
-    text: withText.map(e => ({ element: label(e), colour: rgb(getComputedStyle(e).color).slice(0, 3) })),
-    backgrounds: [...document.querySelectorAll('body, body *')].filter(e => e.getClientRects().length)
-      .map(e => ({ element: label(e), colour: rgb(getComputedStyle(e).backgroundColor) }))
-      .filter(entry => opaque(entry.colour)),
+    text: shown.filter(e => e !== document.body && [...e.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim()))
+      .map(e => ({ element: label(e), colour: rgb(getComputedStyle(e).color).slice(0, 3) })),
+    // Anything but fully transparent counts as a background.
+    backgrounds: shown.map(e => ({ element: label(e), colour: rgb(getComputedStyle(e).backgroundColor) }))
+      .filter(entry => entry.colour.length === 3 || entry.colour[3] > 0),
   };
 };
+
+// Runs in the page, on one element: where it is when it has focus, and what its outline says.
+const focusState = element => {
+  if (!element.getClientRects().length) return null;
+  element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  element.focus({ focusVisible: true, preventScroll: true });
+  if (document.activeElement !== element) return null;
+  const style = getComputedStyle(element);
+  const box = element.getBoundingClientRect();
+  const state = {
+    element: element.tagName.toLowerCase() + (element.id ? '#' + element.id : '') + (typeof element.className === 'string' && element.className ? '.' + element.className.trim().split(/\s+/).join('.') : ''),
+    shown: element.matches(':focus-visible'),
+    style: style.outlineStyle,
+    width: parseFloat(style.outlineWidth),
+    offset: parseFloat(style.outlineOffset),
+    box: { x: box.x, y: box.y, width: box.width, height: box.height },
+  };
+  element.blur();
+  return state;
+};
+
+// Runs in an empty page. Three captures of the same piece: without focus, with
+// focus, without focus again. Outside the element's own box, counts the pixels
+// the ring changed enough to be seen, and the pixels that changed by themselves.
+const comparePixels = async ({ without, focused, again, box, contrast }) => {
+  const read = async data => {
+    const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob());
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    return context.getImageData(0, 0, bitmap.width, bitmap.height);
+  };
+  const [a, b, c] = [await read(without), await read(focused), await read(again)];
+  const channel = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const luminance = (d, i) => 0.2126 * channel(d[i]) + 0.7152 * channel(d[i + 1]) + 0.0722 * channel(d[i + 2]);
+  let drawn = 0, unsettled = 0;
+  for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) {
+    if (x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height) continue;
+    const i = 4 * (y * a.width + x);
+    if (a.data[i] !== c.data[i] || a.data[i + 1] !== c.data[i + 1] || a.data[i + 2] !== c.data[i + 2]) unsettled++;
+    const [light, dark] = [luminance(a.data, i), luminance(b.data, i)].sort((p, q) => q - p);
+    if ((light + 0.05) / (dark + 0.05) >= contrast) drawn++;
+  }
+  return { drawn, unsettled };
+};
+
+async function measureRings(page, lab) {
+  const rings = [];
+  const view = page.viewportSize();
+  // Nothing may arrive or move while two captures are compared.
+  await page.evaluate(async () => {
+    for (const image of document.images) image.loading = 'eager';
+    await Promise.all([...document.images].map(image => image.decode().catch(() => {})));
+  });
+  await page.mouse.move(0, 0);
+  for (const handle of await page.$$(FOCUSABLE)) {
+    const state = await handle.evaluate(focusState);
+    if (!state) continue;
+    const clip = {
+      x: Math.floor(state.box.x) - RING_MARGIN, y: Math.floor(state.box.y) - RING_MARGIN,
+      width: Math.ceil(state.box.width) + 2 * RING_MARGIN + 1, height: Math.ceil(state.box.height) + 2 * RING_MARGIN + 1,
+    };
+    const whole = clip.x >= 0 && clip.y >= 0 && clip.x + clip.width <= view.width && clip.y + clip.height <= view.height;
+    let pixels = { drawn: 0, unsettled: 0 };
+    if (whole) {
+      const without = (await page.screenshot({ clip })).toString('base64');
+      await handle.evaluate(element => element.focus({ focusVisible: true, preventScroll: true }));
+      const focused = (await page.screenshot({ clip })).toString('base64');
+      await handle.evaluate(element => element.blur());
+      const again = (await page.screenshot({ clip })).toString('base64');
+      pixels = await lab.evaluate(comparePixels, {
+        without, focused, again, contrast: RING_CONTRAST,
+        box: { x: state.box.x - clip.x, y: state.box.y - clip.y, width: state.box.width, height: state.box.height },
+      });
+    }
+    const out = Math.max(0, state.offset) + state.width;
+    const area = (state.box.width + 2 * out) * (state.box.height + 2 * out) - (state.box.width + 2 * (out - state.width)) * (state.box.height + 2 * (out - state.width));
+    rings.push({
+      element: state.element, shown: state.shown, style: state.style, width: state.width, whole,
+      share: area > 0 ? pixels.drawn / area : 0, unsettled: pixels.unsettled,
+    });
+  }
+  return rings;
+}
 
 const same = (a, b) => a.length >= 3 && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
@@ -87,11 +149,14 @@ export async function checkPalette({ browser, base, check }) {
   };
   const roles = { canvas: role('dark-canvas'), fill: role('gold-fill'), on: role('gold-on'), ink: role('light-text') };
   const report = [];
-  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
   const page = await context.newPage();
+  const lab = await context.newPage();
   for (const name of PAGES) {
+    await page.bringToFront();
     await page.goto(`${base}/${name}`, { waitUntil: 'networkidle' });
     const screen = await page.evaluate(measure);
+    const rings = await measureRings(page, lab);
     await page.emulateMedia({ media: 'print' });
     const print = await page.evaluate(measure);
     await page.emulateMedia({ media: null });
@@ -99,10 +164,12 @@ export async function checkPalette({ browser, base, check }) {
     check(same(screen.body, roles.canvas), `Palette: ${name}: the page stands on ${screen.body}, not the dark canvas`);
     for (const button of screen.primary)
       check(same(button.background, roles.fill) && same(button.colour, roles.on), `Palette: ${name}: primary action ${JSON.stringify(button)}`);
-    check(screen.rings.length > 0, `Palette: ${name}: nothing could take focus`);
-    for (const ring of screen.rings)
-      check(ring.shown && ring.style === 'solid' && ring.width >= 2 && ring.solid && ring.contrast >= RING_CONTRAST,
-        `Palette: ${name}: focus ring ${JSON.stringify(ring)}`);
+    check(rings.length > 0, `Palette: ${name}: nothing could take focus`);
+    for (const ring of rings) {
+      check(ring.whole, `Palette: ${name}: ${ring.element} could not be captured whole, so its focus ring was not seen`);
+      check(ring.unsettled === 0, `Palette: ${name}: the page changed by itself around ${ring.element} (${ring.unsettled} pixels)`);
+      check(ring.shown && ring.style === 'solid' && ring.width >= 2 && ring.share >= RING_SHARE, `Palette: ${name}: focus ring ${JSON.stringify(ring)}`);
+    }
     for (const entry of screen.text)
       check(!same(entry.colour, roles.ink), `Palette: ${name}: ${entry.element} is drawn in the print ink on a screen`);
     check(print.text.length > 0, `Palette: ${name}: no text in print`);
@@ -112,8 +179,8 @@ export async function checkPalette({ browser, base, check }) {
       check(false, `Palette: ${name}: in print ${entry.element} keeps a background ${entry.colour}`);
 
     report.push({
-      page: name, body: screen.body, primary: screen.primary.length, focusable: screen.rings.length,
-      lowestRingContrast: Math.min(...screen.rings.map(ring => ring.contrast)),
+      page: name, body: screen.body, primary: screen.primary.length, focusable: rings.length,
+      lowestRingShare: Math.min(...rings.map(ring => ring.share)),
       screenText: screen.text.length, printText: print.text.length, printBackgrounds: print.backgrounds.length,
     });
   }
@@ -121,7 +188,7 @@ export async function checkPalette({ browser, base, check }) {
   return report;
 }
 
-// On its own: serve _site, ask Chrome, print the report, fail on the first claim that does not hold.
+// On its own: serve _site, ask Chrome, print the report, fail if a claim does not hold.
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const requireQA = createRequire(resolve(process.env.QA_TOOLS, 'package.json'));
   const { chromium } = requireQA('playwright');

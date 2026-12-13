@@ -107,11 +107,17 @@ script kører, kan den ikke se.
 
 `tools/check-palette.mjs` spørger Chrome om det, teksten ikke kan svare på:
 om påstandene gælder på den byggede side. Siden står på den mørke bund,
-primærknappen er guld, hvert element, der kan få fokus, viser en ubrudt ring
-med mindst 3:1 mod det, den står på, intet på skærmen er tegnet med
-printblækket, og i print er al tekst blækket uden baggrund. Den køres af
-`tools/check-site.mjs` på alle ni sider og kan køres alene med
-`node tools/check-palette.mjs`, når `_site/` er bygget.
+primærknappen er guld, intet på skærmen er tegnet med printblækket, og i print
+er al tekst blækket uden baggrund. Den køres af `tools/check-site.mjs` på alle
+ni sider og kan køres alene med `node tools/check-palette.mjs`, når `_site/` er
+bygget.
+
+Fokusringen kan en beregnet stil ikke svare for: `outline` kan være ubrudt, tre
+pixels bred og guld og alligevel ikke blive tegnet, fordi den er klippet,
+dækket eller falmet. Derfor tager tjekket et billede af hvert element, der kan
+få fokus, uden fokus og med, og sammenligner pixels uden for elementet: mindst
+60 % af ringens eget areal skal have ændret sig med mindst 3:1 mod det, der
+stod der uden fokus. På de ni sider er det 123 elementer; laveste andel er 88 %.
 
 Værdierne er en afskrift. Ændrer ModelRig en værdi, opdager testen det ikke.
 Når tokenfilens genererede CSS ligger på ModelRigs `main`, hentes den ind
