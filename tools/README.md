@@ -62,6 +62,40 @@ HEAD går uden om workerens GET-cache, og tjekket afbrydes efter fem sekunder.
 En allerede startet navigation får forrang. Knappen bliver brugbar igen efter
 et mislykket tjek. Offlinesidens ankh bruger den lille fil, som ligger i precache.
 
+## Farver og mærke
+
+Sitet bruger Kalivs farveroller fra ModelRigs tokenfil
+(`assets/design/kaliv-ui-guide/kaliv-ui-tokens.json`). Guld på varm sort er
+Kalivs identitet; blå er forbeholdt det, der kører, og sitet viser intet, der
+kører. Det er besluttet i ModelRigs DDR-002 (B1) den 13/12-2026.
+
+`site.css` begynder med rollerne, skrevet af under de navne, tokenfilens
+generator giver dem. Sidens krop bruger det lyse tema; header, forsidens top,
+VR-båndet, footer og siderne 404 og offline bruger det mørke. Primærknappen er
+`--kaliv-gold-fill` med `--kaliv-gold-on`. Under rolleblokken må en farve kun
+skrives som `var(--kaliv-…)` eller gennem et af sitets egne navne (`--ink`,
+`--muted`, `--paper`, `--line`, `--accent`, `--focus`, `--dark`), som hver peger
+på en rolle. Skal en ny farve bruges, tilføjes rollen i blokken med tokenfilens
+værdi og i `KALIV_ROLES` i `tools/test_palette.py`.
+
+`tools/test_palette.py` holder det: rollernes værdier, at ingen regel nævner
+en farve selv, at skabelonerne ikke har `<style>` eller `style`-attributter,
+at `theme-color` i skabeloner og manifest er `--kaliv-dark-canvas`, og at
+scripts ikke sætter stil. Læseren i filen er den samme som i BodyRig og
+VoiceRig, ord for ord. Den læser tekst og er ikke en browser; et navn, der
+først sættes sammen, når et script kører, kan den ikke se.
+
+Værdierne er en afskrift. Ændrer ModelRig en værdi, opdager testen det ikke.
+Når tokenfilens genererede CSS ligger på ModelRigs `main`, hentes den ind
+bundet til commit og SHA-256 (DDR-002, B2 trin 2).
+
+Mærket er ModelRigs guld-ankh (`redesign-2026-08/assets/ankh_gold.png`),
+skaleret til `kaliv-ankh-160.webp` og `kaliv-ankh-640.webp`. Ikonerne er
+Android-appens ikon: `ic_launcher_background.png` og
+`ic_launcher_foreground.png` fra `drawable-night-nodpi`, lagt sammen. De fire
+almindelige ikoner er det midterste udsnit (72 af 108), som en launcher viser
+det; det maskerbare ikon er hele fladen. Hero-billedet er uændret.
+
 ## Opdatér en dokumenteret status
 
 1. Kontrollér seneste offentlige release og de relevante PR'er/commits på GitHub.

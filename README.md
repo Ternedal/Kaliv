@@ -30,12 +30,13 @@ Siderne ligger som skabeloner i `templates/` og bygges til `_site/`:
 | `templates/llms.txt`, `templates/sitemap.xml` | Tekstoversigt til sprogmodeller og sitemap, genereret fra statuskilden |
 | `templates/service-worker.js` | Cache og offline-side. Cache-navn og precache-liste genereres af buildet |
 | `templates/partials/` | Fælles brand, tre primære menupunkter, header og footer |
-| `site.css` | Ét fælles layout; egne visninger til offline og 404 |
+| `site.css` | Ét fælles layout; egne visninger til offline og 404. Begynder med Kalivs farveroller; alle farver i filen er en af dem |
 | `site.js` | Lille bootstrap til service worker, offline og kompatibilitet |
 | `robots.txt`, `site.webmanifest`, `CNAME` | Indeksering, webapp-metadata og domæne |
-| `assets/` | Hero-billede i tre størrelser, Kaliv-ankh og ikoner |
+| `assets/` | Hero-billede i tre størrelser, Kaliv-ankh i guld og ikoner |
 | `tools/build.py` | Buildet. Kun Pythons standardbibliotek |
 | `tools/test_build.py` | Tests af status, fælles komponenter, statisk engelsk og indholdshash |
+| `tools/test_palette.py` | Holder farverne: rollerne i `site.css`, temafarven i skabeloner og manifest, og at scripts ikke sætter stil |
 | `tools/check-release.py`, `tools/test_release.py` | Ugentlig kontrol af seneste ModelRig-release og tests af rapporteringen |
 | `tools/check-site.mjs` | Kontrol af det byggede site i CI |
 | `docs/qa/issue-6/` | Målinger og skærmbilleder fra rettelserne i [issue #6](https://github.com/Ternedal/Kaliv/issues/6) |
