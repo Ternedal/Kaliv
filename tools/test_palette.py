@@ -1,12 +1,13 @@
 """kaliv.dk draws with Kaliv's colour roles and with nothing else.
 
 The role values are ModelRig's (assets/design/kaliv-ui-guide/kaliv-ui-tokens.json,
-schema 2.0): the light theme for the page body, the dark theme for the header,
-the hero, the VR band, the footer and the two standalone pages, and the gold
-family for the primary action. That is ModelRig DDR-002, B1 (gold is the
-identity; blue is kept for what is running, and this site shows nothing that
-is) and B2 step 1 (a sister repository copies the values and holds them with a
-test).
+schema 2.0): the dark theme for the whole site, and the gold family for the
+primary action. That is ModelRig DDR-002, B1 (gold on warm black is the
+identity, and the ground is the token file's warm black on every surface; blue
+is kept for what is running, and this site shows nothing that is) and B2
+step 1 (a sister repository copies the values and holds them with a test).
+Anders decided on 13/12-2026 that the site is warm black throughout, not light
+with dark bands. The one light role is the ink a page is printed with.
 
 This file reads the stylesheet, the templates and the scripts as text. The
 reader between the two markers below is the one BodyRig and VoiceRig use, word
@@ -35,13 +36,6 @@ STYLESHEET = ROOT / "site.css"
 # The roles, as site.css has to declare them: once, in the first rule, with
 # these values, under the names ModelRig's generator gives them.
 KALIV_ROLES = {
-    "--kaliv-light-canvas": "#F7F3EC",
-    "--kaliv-light-surface": "#FFFDF9",
-    "--kaliv-light-elevated": "#EDE5D8",
-    "--kaliv-light-border": "#D7C9B4",
-    "--kaliv-light-text": "#231E19",
-    "--kaliv-light-muted": "#6F665C",
-    "--kaliv-light-accent": "#7E621C",
     "--kaliv-dark-canvas": "#0B0A09",
     "--kaliv-dark-surface": "#171411",
     "--kaliv-dark-elevated": "#211B16",
@@ -58,31 +52,23 @@ KALIV_ROLES = {
     "--kaliv-gold-fill": "#B08A3E",
     "--kaliv-gold-on": "#2B1C05",
     "--kaliv-gold-tint": "#D4AB5229",
+    "--kaliv-light-text": "#231E19",
 }
+# The ink for print. On a screen nothing may use it.
+PRINT_INK = "--kaliv-light-text"
 # The site's own names for where a role is used, with every place one of them
-# is declared and the role it points at there. This is the whole list. A name
-# declared in any other rule, a second time, inside @media, or pointing at
-# another role is refused: re-pointing a name moves every rule that uses it,
-# without a colour being written anywhere.
-#
-# The light part of a page sets the names once, on :root. A dark part re-points
-# --focus and nothing else. The 404 page is dark throughout and re-points the
-# three it uses; the offline page uses none.
+# is declared and the role it points at there. This is the whole list: each
+# name once, on :root. A name declared in any other rule, a second time, inside
+# @media, or pointing at another role is refused: re-pointing a name moves
+# every rule that uses it, without a colour being written anywhere.
 ALIAS_DECLARATIONS = {
-    (":root", "--ink"): "--kaliv-light-text",
-    (":root", "--muted"): "--kaliv-light-muted",
-    (":root", "--paper"): "--kaliv-light-canvas",
-    (":root", "--line"): "--kaliv-light-border",
-    (":root", "--accent"): "--kaliv-light-accent",
-    (":root", "--focus"): "--kaliv-light-accent",
+    (":root", "--ink"): "--kaliv-dark-text",
+    (":root", "--muted"): "--kaliv-dark-muted",
+    (":root", "--paper"): "--kaliv-dark-canvas",
+    (":root", "--line"): "--kaliv-dark-border",
+    (":root", "--accent"): "--kaliv-dark-accent",
+    (":root", "--focus"): "--kaliv-dark-accent",
     (":root", "--dark"): "--kaliv-dark-canvas",
-    (".site-header", "--focus"): "--kaliv-dark-accent",
-    (".landing", "--focus"): "--kaliv-dark-accent",
-    (".vr-section", "--focus"): "--kaliv-dark-accent",
-    (".site-footer", "--focus"): "--kaliv-dark-accent",
-    (":root:where(.page-404)", "--accent"): "--kaliv-dark-accent",
-    (":root:where(.page-404)", "--line"): "--kaliv-dark-border",
-    (":root:where(.page-404)", "--muted"): "--kaliv-dark-muted",
 }
 ALIASES = {name for _, name in ALIAS_DECLARATIONS}
 # Not a colour: the monospace font list. Declared once.
@@ -655,8 +641,8 @@ def _stylesheet() -> list[tuple[str, list[tuple[str, str]]]]:
     return css_rules(STYLESHEET.read_text(encoding="utf-8"))
 
 
-def _media_blocks() -> list[str]:
-    """What stands inside each @media block of the stylesheet."""
+def _media_blocks() -> list[tuple[str, str]]:
+    """(the condition, what stands inside) for each @media block of the stylesheet."""
     clean, shape = css_read(STYLESHEET.read_text(encoding="utf-8"))
     blocks = []
     for match in re.finditer(r"@media\b", shape, flags=re.IGNORECASE):
@@ -665,7 +651,7 @@ def _media_blocks() -> list[str]:
         while cursor < len(shape) and depth:
             depth += {"{": 1, "}": -1}.get(shape[cursor], 0)
             cursor += 1
-        blocks.append(clean[open_at + 1:cursor - 1])
+        blocks.append((" ".join(clean[match.end():open_at].split()), clean[open_at + 1:cursor - 1]))
     return blocks
 
 
@@ -719,7 +705,7 @@ class PaletteTests(unittest.TestCase):
         self.assertEqual({name.lower() for name in re.findall(r"@([A-Za-z-]+)", shape)}, AT_RULES)
         inside = [
             f"@media: {selector} {{ {name} }}"
-            for block in _media_blocks()
+            for _, block in _media_blocks()
             for selector, declarations in css_rules(block)
             for name, _ in declarations
             if name.startswith("--")
@@ -814,16 +800,29 @@ class PaletteTests(unittest.TestCase):
         self.assertEqual(primary["background"], "var(--kaliv-gold-fill)")
         self.assertEqual(primary["color"], "var(--kaliv-gold-on)")
 
-    def test_the_page_body_is_the_light_theme_and_the_header_the_dark_one(self):
-        root = dict(_stylesheet()[1][1])
-        self.assertEqual(_stylesheet()[1][0], ":root")
-        self.assertEqual(root["--paper"], "var(--kaliv-light-canvas)")
-        self.assertEqual(root["--ink"], "var(--kaliv-light-text)")
-        self.assertEqual(root["--dark"], "var(--kaliv-dark-canvas)")
+    def test_the_whole_site_stands_on_the_dark_canvas(self):
+        selector, declarations = _stylesheet()[1]
+        root = dict(declarations)
+        self.assertEqual(selector, ":root")
+        self.assertEqual(root["color-scheme"], "dark")
         body = [dict(declarations) for selector, declarations in _stylesheet() if selector == "body"][0]
         self.assertEqual(body["background"], "var(--paper)")
         self.assertEqual(body["color"], "var(--ink)")
         self.assertEqual(_rule(".site-header")["background"], "var(--dark)")
+        for page in ("404", "offline"):
+            self.assertEqual(_rule(f":where(.page-{page}) body")["background"], "var(--kaliv-dark-canvas)")
+            self.assertEqual(_rule(f":root:where(.page-{page})")["color-scheme"], "dark")
+
+    def test_print_is_dark_ink_on_paper_and_the_ink_is_used_nowhere_else(self):
+        """A printer leaves backgrounds out, so the dark theme's light text has to be replaced on paper."""
+        printed = [inside for condition, inside in _media_blocks() if condition == "print"]
+        self.assertEqual(len(printed), 1)
+        everything = dict(css_rules(printed[0]))["*"]
+        self.assertEqual(dict(everything)["color"], f"var({PRINT_INK}) !important")
+        self.assertEqual(dict(everything)["background"], "transparent !important")
+        clean, _ = css_read(STYLESHEET.read_text(encoding="utf-8"))
+        self.assertEqual(clean.count(f"var({PRINT_INK})"), printed[0].count(f"var({PRINT_INK})"))
+        self.assertEqual(printed[0].count(f"var({PRINT_INK})"), 1)
 
 
 if __name__ == "__main__":

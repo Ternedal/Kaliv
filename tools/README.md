@@ -66,32 +66,39 @@ et mislykket tjek. Offlinesidens ankh bruger den lille fil, som ligger i precach
 
 Sitet bruger Kalivs farveroller fra ModelRigs tokenfil
 (`assets/design/kaliv-ui-guide/kaliv-ui-tokens.json`). Guld på varm sort er
-Kalivs identitet; blå er forbeholdt det, der kører, og sitet viser intet, der
-kører. Det er besluttet i ModelRigs DDR-002 (B1) den 13/12-2026.
+Kalivs identitet, og bunden er tokenfilens varme sort på alle flader; blå er
+forbeholdt det, der kører, og sitet viser intet, der kører. Det er besluttet i
+ModelRigs DDR-002 (B1) den 13/12-2026. Samme dag afgjorde Anders, at kaliv.dk
+er varm sort hele vejen og ikke lys med mørke bånd.
 
 `site.css` begynder med rollerne, skrevet af under de navne, tokenfilens
-generator giver dem. Sidens krop bruger det lyse tema; header, forsidens top,
-VR-båndet, footer og siderne 404 og offline bruger det mørke. Primærknappen er
-`--kaliv-gold-fill` med `--kaliv-gold-on`. Under rolleblokken må en farve kun
-skrives som `var(--kaliv-…)` eller gennem et af sitets egne navne (`--ink`,
-`--muted`, `--paper`, `--line`, `--accent`, `--focus`, `--dark`), som hver peger
-på en rolle. Skal en ny farve bruges, tilføjes rollen i blokken med tokenfilens
-værdi og i `KALIV_ROLES` i `tools/test_palette.py`.
+generator giver dem. Hele sitet bruger det mørke tema. Header og forsidens top
+står på bunden (`canvas`); VR-båndet, footer og kortene står på `surface`.
+Primærknappen er `--kaliv-gold-fill` med `--kaliv-gold-on`. Under rolleblokken
+må en farve kun skrives som `var(--kaliv-…)` eller gennem et af sitets egne
+navne (`--ink`, `--muted`, `--paper`, `--line`, `--accent`, `--focus`,
+`--dark`), som hver peger på en rolle. Skal en ny farve bruges, tilføjes rollen
+i blokken med tokenfilens værdi og i `KALIV_ROLES` i `tools/test_palette.py`.
 
-Sitets egne navne erklæres kun dér, hvor `ALIAS_DECLARATIONS` i testen siger:
-én gang på `:root`, `--focus` igen i hver mørk del, og tre på 404-siden. Peges
-et navn om et andet sted, flytter alle de regler, der bruger det, uden at der
-står en farve nogen steder; derfor er listen lukket. Af samme grund er `@media`
-den eneste at-regel i filen, intet navn erklæres inde i `@media`, og reglerne
-for fokus står som en liste i testen. En ny mørk del, et nyt navn eller en
-ændret fokusring skal skrives ind i listerne.
+Sitets egne navne erklæres ét sted: på `:root`, som `ALIAS_DECLARATIONS` i
+testen siger. Peges et navn om et andet sted, flytter alle de regler, der
+bruger det, uden at der står en farve nogen steder; derfor er listen lukket. Af
+samme grund er `@media` den eneste at-regel i filen, intet navn erklæres inde i
+`@media`, og reglerne for fokus står som en liste i testen. Et nyt navn eller
+en ændret fokusring skal skrives ind i listerne.
+
+Print: en printer udelader baggrunde, og så ville den lyse tekst stå på hvidt
+papir. `@media print` sætter derfor al tekst til `--kaliv-light-text` og
+fjerner baggrunde. Det er den eneste lyse rolle i filen, og den må kun bruges
+dér.
 
 `tools/test_palette.py` holder det: rollernes værdier, at ingen regel nævner
-en farve selv, at skabelonerne ikke har `<style>` eller `style`-attributter,
-at `theme-color` i skabeloner og manifest er `--kaliv-dark-canvas`, og at
-scripts ikke sætter stil. Læseren i filen er den samme som i BodyRig og
-VoiceRig, ord for ord. Den læser tekst og er ikke en browser; et navn, der
-først sættes sammen, når et script kører, kan den ikke se.
+en farve selv, hvor sitets egne navne erklæres, at skabelonerne ikke har
+`<style>` eller `style`-attributter, at `theme-color` i skabeloner og manifest
+er `--kaliv-dark-canvas`, printreglen, og at scripts ikke sætter stil. Læseren
+i filen er den samme som i BodyRig og VoiceRig, ord for ord. Den læser tekst og
+er ikke en browser; et navn, der først sættes sammen, når et script kører, kan
+den ikke se.
 
 Værdierne er en afskrift. Ændrer ModelRig en værdi, opdager testen det ikke.
 Når tokenfilens genererede CSS ligger på ModelRigs `main`, hentes den ind
