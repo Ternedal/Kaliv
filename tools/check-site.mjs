@@ -6,6 +6,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkPalette } from './check-palette.mjs';
 
 const requireQA = createRequire(resolve(process.env.QA_TOOLS, 'package.json'));
 const { chromium } = requireQA('playwright');
@@ -130,6 +131,8 @@ try {
   }
   await json('layout.json', layout);
   await json('accessibility.json', accessibility);
+  // The colour claims of tools/test_palette.py, checked where they take effect.
+  await json('palette.json', await checkPalette({ browser, base, check }));
   for (const link of links) check((await fetch(link)).status === 200, `Broken local link: ${link}`);
   await json('links.json', [...links]);
   // English, canonical URLs, previews and language controls also work with JS off.

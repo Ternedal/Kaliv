@@ -62,6 +62,77 @@ HEAD går uden om workerens GET-cache, og tjekket afbrydes efter fem sekunder.
 En allerede startet navigation får forrang. Knappen bliver brugbar igen efter
 et mislykket tjek. Offlinesidens ankh bruger den lille fil, som ligger i precache.
 
+## Farver og mærke
+
+Sitet bruger Kalivs farveroller fra ModelRigs tokenfil
+(`assets/design/kaliv-ui-guide/kaliv-ui-tokens.json`). Guld på varm sort er
+Kalivs identitet, og bunden er tokenfilens varme sort på alle flader; blå er
+forbeholdt det, der kører, og sitet viser intet, der kører. Det er besluttet i
+ModelRigs DDR-002 (B1) den 13/12-2026. Samme dag afgjorde Anders, at kaliv.dk
+er varm sort hele vejen og ikke lys med mørke bånd.
+
+`site.css` begynder med rollerne, skrevet af under de navne, tokenfilens
+generator giver dem. Hele sitet bruger det mørke tema. Header og forsidens top
+står på bunden (`canvas`); VR-båndet, footer og kortene står på `surface`.
+Primærknappen er `--kaliv-gold-fill` med `--kaliv-gold-on`. Under rolleblokken
+må en farve kun skrives som `var(--kaliv-…)` eller gennem et af sitets egne
+navne (`--ink`, `--muted`, `--paper`, `--line`, `--accent`, `--focus`,
+`--dark`), som hver peger på en rolle. Skal en ny farve bruges, tilføjes rollen
+i blokken med tokenfilens værdi og i `KALIV_ROLES` i `tools/test_palette.py`.
+
+Sitets egne navne erklæres ét sted: på `:root`, som `ALIAS_DECLARATIONS` i
+testen siger. Peges et navn om et andet sted, flytter alle de regler, der
+bruger det, uden at der står en farve nogen steder; derfor er listen lukket.
+
+Hvor en regel står, afgør, om den gælder. Stylesheetet holder sig derfor til en
+form, der kan læses: regler på øverste niveau eller direkte inde i `@media`,
+intet indlejret, og `@media` som eneste at-regel. De få regler, der bærer en
+påstand, står på lister i testen: reglerne for fokus (`FOCUS_RULES`, alle på
+øverste niveau, og ingen anden regel må erklære `outline` eller `all`),
+printreglen og hvert `!important` i filen (`IMPORTANT`). Et nyt navn, en ændret
+fokusring eller et nyt `!important` skal skrives ind i listerne.
+
+Print: en printer udelader baggrunde, og så ville den lyse tekst stå på hvidt
+papir. `@media print` sætter derfor al tekst til `--kaliv-light-text` og
+fjerner baggrunde. Det er den eneste lyse rolle i filen, og den må kun bruges
+dér.
+
+`tools/test_palette.py` læser tekst: rollernes værdier, at ingen regel nævner
+en farve selv, hvor sitets egne navne erklæres, stylesheetets form, listerne
+ovenfor, at skabelonerne ikke har `<style>` eller `style`-attributter, at
+`theme-color` i skabeloner og manifest er `--kaliv-dark-canvas`, og at scripts
+ikke sætter stil. Læseren i filen er den samme som i BodyRig og VoiceRig, ord
+for ord. Den er ikke en browser; et navn, der først sættes sammen, når et
+script kører, kan den ikke se.
+
+`tools/check-palette.mjs` spørger Chrome om det, teksten ikke kan svare på:
+om påstandene gælder på den byggede side. Siden står på den mørke bund,
+primærknappen er guld, intet på skærmen er tegnet med printblækket, og i print
+er al tekst blækket uden baggrund. Den køres af `tools/check-site.mjs` på alle
+ni sider og kan køres alene med `node tools/check-palette.mjs`, når `_site/` er
+bygget.
+
+Fokusringen kan en beregnet stil ikke svare for: `outline` kan være ubrudt, tre
+pixels bred og guld og alligevel ikke blive tegnet, fordi den er klippet,
+dækket eller falmet. Derfor tager tjekket et billede af hvert element, der kan
+få fokus, uden fokus og med, og sammenligner pixels dér, hvor ringen skal stå:
+båndet omkring elementet, regnet ud fra dets boks, `outline-offset` og
+`outline-width`. Mindst 60 % af de pixels skal have ændret sig med mindst 3:1
+mod det, der stod der uden fokus. Der tælles og måles på de samme pixels, så en
+ændring et andet sted omkring elementet ikke kan stå i stedet for en ring. På
+de ni sider er det 123 elementer; laveste andel er 88 %.
+
+Værdierne er en afskrift. Ændrer ModelRig en værdi, opdager testen det ikke.
+Når tokenfilens genererede CSS ligger på ModelRigs `main`, hentes den ind
+bundet til commit og SHA-256 (DDR-002, B2 trin 2).
+
+Mærket er ModelRigs guld-ankh (`redesign-2026-08/assets/ankh_gold.png`),
+skaleret til `kaliv-ankh-160.webp` og `kaliv-ankh-640.webp`. Ikonerne er
+Android-appens ikon: `ic_launcher_background.png` og
+`ic_launcher_foreground.png` fra `drawable-night-nodpi`, lagt sammen. De fire
+almindelige ikoner er det midterste udsnit (72 af 108), som en launcher viser
+det; det maskerbare ikon er hele fladen. Hero-billedet er uændret.
+
 ## Opdatér en dokumenteret status
 
 1. Kontrollér seneste offentlige release og de relevante PR'er/commits på GitHub.
