@@ -115,9 +115,12 @@ bygget.
 Fokusringen kan en beregnet stil ikke svare for: `outline` kan være ubrudt, tre
 pixels bred og guld og alligevel ikke blive tegnet, fordi den er klippet,
 dækket eller falmet. Derfor tager tjekket et billede af hvert element, der kan
-få fokus, uden fokus og med, og sammenligner pixels uden for elementet: mindst
-60 % af ringens eget areal skal have ændret sig med mindst 3:1 mod det, der
-stod der uden fokus. På de ni sider er det 123 elementer; laveste andel er 88 %.
+få fokus, uden fokus og med, og sammenligner pixels dér, hvor ringen skal stå:
+båndet omkring elementet, regnet ud fra dets boks, `outline-offset` og
+`outline-width`. Mindst 60 % af de pixels skal have ændret sig med mindst 3:1
+mod det, der stod der uden fokus. Der tælles og måles på de samme pixels, så en
+ændring et andet sted omkring elementet ikke kan stå i stedet for en ring. På
+de ni sider er det 123 elementer; laveste andel er 88 %.
 
 Værdierne er en afskrift. Ændrer ModelRig en værdi, opdager testen det ikke.
 Når tokenfilens genererede CSS ligger på ModelRigs `main`, hentes den ind

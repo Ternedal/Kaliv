@@ -14,7 +14,8 @@
 // The ring is the one claim a computed style cannot answer. `outline` can be
 // solid, three pixels wide and gold, and still not be drawn: clipped by
 // clip-path or by an ancestor, covered, or faded out. So the same piece of the
-// page is captured without focus and with it, and the pixels are compared.
+// page is captured without focus and with it, and the pixels are compared, in
+// the band where the ring has to stand and nowhere else.
 //
 // Run by tools/check-site.mjs. On its own: node tools/check-palette.mjs
 // (needs QA_TOOLS and CHROME_PATH, as check-site.mjs does, and a built _site).
@@ -31,9 +32,10 @@ const RING_MARGIN = 12;
 // WCAG 2.2, 1.4.11: a focus indicator needs 3:1. Here: each pixel of the ring
 // against the same pixel without focus, which is whatever is really behind it.
 const RING_CONTRAST = 3;
-// How much of the ring's own area has to be drawn that way. Rounded corners
+// How much of the ring's own band has to be drawn that way. Rounded corners
 // and the soft edge of a line take some; a ring that is clipped, covered or
-// drawn on one side only falls far below.
+// drawn on one side only falls far below. Counted and measured on the same
+// pixels, so the share is never above 1.
 const RING_SHARE = 0.6;
 
 // Runs in the page. Colours are [r, g, b] or [r, g, b, a] from the computed style.
@@ -76,9 +78,12 @@ const focusState = element => {
 };
 
 // Runs in an empty page. Three captures of the same piece: without focus, with
-// focus, without focus again. Outside the element's own box, counts the pixels
-// the ring changed enough to be seen, and the pixels that changed by themselves.
-const comparePixels = async ({ without, focused, again, box, contrast }) => {
+// focus, without focus again. The ring's place is the band between `inner` and
+// `outer`, worked out from the element's box, outline-offset and outline-width.
+// Only pixels in that band are counted, as `drawn` out of `area`, so a change
+// anywhere else cannot stand in for a ring. Pixels that changed elsewhere, and
+// pixels that changed by themselves, are counted apart.
+const comparePixels = async ({ without, focused, again, box, inner, outer, contrast }) => {
   const read = async data => {
     const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob());
     const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
@@ -88,15 +93,24 @@ const comparePixels = async ({ without, focused, again, box, contrast }) => {
   const [a, b, c] = [await read(without), await read(focused), await read(again)];
   const channel = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   const luminance = (d, i) => 0.2126 * channel(d[i]) + 0.7152 * channel(d[i + 1]) + 0.0722 * channel(d[i + 2]);
-  let drawn = 0, unsettled = 0;
+  // A pixel belongs where its centre is.
+  const within = (r, x, y) => x + 0.5 >= r.x && x + 0.5 < r.x + r.width && y + 0.5 >= r.y && y + 0.5 < r.y + r.height;
+  let area = 0, drawn = 0, elsewhere = 0, unsettled = 0;
   for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) {
-    if (x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height) continue;
     const i = 4 * (y * a.width + x);
-    if (a.data[i] !== c.data[i] || a.data[i + 1] !== c.data[i + 1] || a.data[i + 2] !== c.data[i + 2]) unsettled++;
     const [light, dark] = [luminance(a.data, i), luminance(b.data, i)].sort((p, q) => q - p);
-    if ((light + 0.05) / (dark + 0.05) >= contrast) drawn++;
+    const seen = (light + 0.05) / (dark + 0.05) >= contrast;
+    const settled = a.data[i] === c.data[i] && a.data[i + 1] === c.data[i + 1] && a.data[i + 2] === c.data[i + 2];
+    if (within(outer, x, y) && !within(inner, x, y)) {
+      area++;
+      if (seen) drawn++;
+      if (!settled) unsettled++;
+    } else if (!within(box, x, y)) {
+      if (seen) elsewhere++;
+      if (!settled) unsettled++;
+    }
   }
-  return { drawn, unsettled };
+  return { area, drawn, elsewhere, unsettled };
 };
 
 async function measureRings(page, lab) {
@@ -115,24 +129,31 @@ async function measureRings(page, lab) {
       x: Math.floor(state.box.x) - RING_MARGIN, y: Math.floor(state.box.y) - RING_MARGIN,
       width: Math.ceil(state.box.width) + 2 * RING_MARGIN + 1, height: Math.ceil(state.box.height) + 2 * RING_MARGIN + 1,
     };
-    const whole = clip.x >= 0 && clip.y >= 0 && clip.x + clip.width <= view.width && clip.y + clip.height <= view.height;
-    let pixels = { drawn: 0, unsettled: 0 };
+    // The ring has to fit in the capture, and the capture in the window.
+    const reach = state.offset + state.width;
+    const whole = reach <= RING_MARGIN && clip.x >= 0 && clip.y >= 0 && clip.x + clip.width <= view.width && clip.y + clip.height <= view.height;
+    let pixels = { area: 0, drawn: 0, elsewhere: 0, unsettled: 0 };
     if (whole) {
       const without = (await page.screenshot({ clip })).toString('base64');
       await handle.evaluate(element => element.focus({ focusVisible: true, preventScroll: true }));
       const focused = (await page.screenshot({ clip })).toString('base64');
       await handle.evaluate(element => element.blur());
       const again = (await page.screenshot({ clip })).toString('base64');
+      // Chrome draws a box on whole pixels: each edge goes to the nearest one. The
+      // ring's place is worked out from the box as it is drawn, not as it is laid out.
+      const left = Math.round(state.box.x), top = Math.round(state.box.y);
+      const box = {
+        x: left - clip.x, y: top - clip.y,
+        width: Math.round(state.box.x + state.box.width) - left, height: Math.round(state.box.y + state.box.height) - top,
+      };
+      const grown = by => ({ x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by });
       pixels = await lab.evaluate(comparePixels, {
-        without, focused, again, contrast: RING_CONTRAST,
-        box: { x: state.box.x - clip.x, y: state.box.y - clip.y, width: state.box.width, height: state.box.height },
+        without, focused, again, contrast: RING_CONTRAST, box, inner: grown(state.offset), outer: grown(reach),
       });
     }
-    const out = Math.max(0, state.offset) + state.width;
-    const area = (state.box.width + 2 * out) * (state.box.height + 2 * out) - (state.box.width + 2 * (out - state.width)) * (state.box.height + 2 * (out - state.width));
     rings.push({
-      element: state.element, shown: state.shown, style: state.style, width: state.width, whole,
-      share: area > 0 ? pixels.drawn / area : 0, unsettled: pixels.unsettled,
+      element: state.element, shown: state.shown, style: state.style, width: state.width, offset: state.offset, whole,
+      share: pixels.area > 0 ? pixels.drawn / pixels.area : 0, elsewhere: pixels.elsewhere, unsettled: pixels.unsettled,
     });
   }
   return rings;
@@ -181,6 +202,7 @@ export async function checkPalette({ browser, base, check }) {
     report.push({
       page: name, body: screen.body, primary: screen.primary.length, focusable: rings.length,
       lowestRingShare: Math.min(...rings.map(ring => ring.share)),
+      lowestRing: rings.reduce((low, ring) => (ring.share < low.share ? ring : low)).element,
       screenText: screen.text.length, printText: print.text.length, printBackgrounds: print.backgrounds.length,
     });
   }
