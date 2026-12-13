@@ -82,23 +82,36 @@ i blokken med tokenfilens værdi og i `KALIV_ROLES` i `tools/test_palette.py`.
 
 Sitets egne navne erklæres ét sted: på `:root`, som `ALIAS_DECLARATIONS` i
 testen siger. Peges et navn om et andet sted, flytter alle de regler, der
-bruger det, uden at der står en farve nogen steder; derfor er listen lukket. Af
-samme grund er `@media` den eneste at-regel i filen, intet navn erklæres inde i
-`@media`, og reglerne for fokus står som en liste i testen. Et nyt navn eller
-en ændret fokusring skal skrives ind i listerne.
+bruger det, uden at der står en farve nogen steder; derfor er listen lukket.
+
+Hvor en regel står, afgør, om den gælder. Stylesheetet holder sig derfor til en
+form, der kan læses: regler på øverste niveau eller direkte inde i `@media`,
+intet indlejret, og `@media` som eneste at-regel. De få regler, der bærer en
+påstand, står på lister i testen: reglerne for fokus (`FOCUS_RULES`, alle på
+øverste niveau, og ingen anden regel må erklære `outline` eller `all`),
+printreglen og hvert `!important` i filen (`IMPORTANT`). Et nyt navn, en ændret
+fokusring eller et nyt `!important` skal skrives ind i listerne.
 
 Print: en printer udelader baggrunde, og så ville den lyse tekst stå på hvidt
 papir. `@media print` sætter derfor al tekst til `--kaliv-light-text` og
 fjerner baggrunde. Det er den eneste lyse rolle i filen, og den må kun bruges
 dér.
 
-`tools/test_palette.py` holder det: rollernes værdier, at ingen regel nævner
-en farve selv, hvor sitets egne navne erklæres, at skabelonerne ikke har
-`<style>` eller `style`-attributter, at `theme-color` i skabeloner og manifest
-er `--kaliv-dark-canvas`, printreglen, og at scripts ikke sætter stil. Læseren
-i filen er den samme som i BodyRig og VoiceRig, ord for ord. Den læser tekst og
-er ikke en browser; et navn, der først sættes sammen, når et script kører, kan
-den ikke se.
+`tools/test_palette.py` læser tekst: rollernes værdier, at ingen regel nævner
+en farve selv, hvor sitets egne navne erklæres, stylesheetets form, listerne
+ovenfor, at skabelonerne ikke har `<style>` eller `style`-attributter, at
+`theme-color` i skabeloner og manifest er `--kaliv-dark-canvas`, og at scripts
+ikke sætter stil. Læseren i filen er den samme som i BodyRig og VoiceRig, ord
+for ord. Den er ikke en browser; et navn, der først sættes sammen, når et
+script kører, kan den ikke se.
+
+`tools/check-palette.mjs` spørger Chrome om det, teksten ikke kan svare på:
+om påstandene gælder på den byggede side. Siden står på den mørke bund,
+primærknappen er guld, hvert element, der kan få fokus, viser en ubrudt ring
+med mindst 3:1 mod det, den står på, intet på skærmen er tegnet med
+printblækket, og i print er al tekst blækket uden baggrund. Den køres af
+`tools/check-site.mjs` på alle ni sider og kan køres alene med
+`node tools/check-palette.mjs`, når `_site/` er bygget.
 
 Værdierne er en afskrift. Ændrer ModelRig en værdi, opdager testen det ikke.
 Når tokenfilens genererede CSS ligger på ModelRigs `main`, hentes den ind

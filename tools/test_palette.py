@@ -15,10 +15,17 @@ for word; it is the test's own and not a browser's, and a way of writing CSS
 that it reads wrongly is corrected there, in one place. What it cannot see is
 written next to the script reader.
 
+Reading text has a limit that matters here. A rule says what it says; whether
+it takes effect depends on where it stands and on every other rule. So the
+stylesheet is held to a plain shape (rules at the top level, or directly
+inside @media, and nothing nested), and the few rules that carry a claim are
+held to exact lists. The claims themselves, that a focus ring can be seen,
+that the page is dark, that print is dark ink on paper, are checked where they
+take effect: tools/check-palette.mjs asks Chrome, as part of the site checks.
+
 The site's Content-Security-Policy refuses inline styles, and
 tools/check-site.mjs checks that it is enforced, so site.css is the only
-stylesheet a page can have. The tests here hold that file, and hold the
-templates and scripts to not bringing a colour of their own.
+stylesheet a page can have.
 """
 from __future__ import annotations
 
@@ -58,9 +65,9 @@ KALIV_ROLES = {
 PRINT_INK = "--kaliv-light-text"
 # The site's own names for where a role is used, with every place one of them
 # is declared and the role it points at there. This is the whole list: each
-# name once, on :root. A name declared in any other rule, a second time, inside
-# @media, or pointing at another role is refused: re-pointing a name moves
-# every rule that uses it, without a colour being written anywhere.
+# name once, in a :root rule at the top level. A name declared in any other
+# rule, a second time, or pointing at another role is refused: re-pointing a
+# name moves every rule that uses it, without a colour being written anywhere.
 ALIAS_DECLARATIONS = {
     (":root", "--ink"): "--kaliv-dark-text",
     (":root", "--muted"): "--kaliv-dark-muted",
@@ -78,9 +85,8 @@ OTHER_PROPERTIES = {name for _, name in OTHER_DECLARATIONS}
 # @property can give a name a value no rule declares, and @layer and @supports
 # change which declaration wins; none of them is used, so none is allowed.
 AT_RULES = {"media"}
-# Every rule that says how focus looks, in the order they stand. The ring takes
-# its colour from --focus, which the list above holds to an accent that shows
-# on the ground it is on.
+# Every rule that says how focus looks, in the order they stand, each at the
+# top level. No other rule may declare an outline, or `all`, which resets one.
 FOCUS_RULES = [
     ("main:focus", [("outline", "none")]),
     (
@@ -93,6 +99,16 @@ FOCUS_RULES = [
         ":where(.page-offline) button:focus-visible",
         [("outline", "2px solid var(--kaliv-dark-text)"), ("outline-offset", "4px")],
     ),
+]
+# What print does to every element: dark ink, no backgrounds.
+PRINT_EVERYTHING = [("color", f"var({PRINT_INK}) !important"), ("background", "transparent !important")]
+# Every `!important` in the stylesheet, in the order they stand: the print rule,
+# and one that stops smooth scrolling. No other rule may use it, so no rule can
+# be set above the print rule.
+IMPORTANT = [
+    (("@media print",), "*", "color"),
+    (("@media print",), "*", "background"),
+    (("@media (prefers-reduced-motion: reduce)",), "*:where(:where(.page-404), :where(.page-404) *)", "scroll-behavior"),
 ]
 # The browser's own page colour, where a page says it in markup or in the manifest.
 THEME_COLOUR = KALIV_ROLES["--kaliv-dark-canvas"]
@@ -637,22 +653,65 @@ def loaded_from_elsewhere(folder: Path, mount: str) -> list[str]:
 # --- end of the shared helpers ------------------------------------------------
 
 
-def _stylesheet() -> list[tuple[str, list[tuple[str, str]]]]:
-    return css_rules(STYLESHEET.read_text(encoding="utf-8"))
+Block = tuple[tuple[str, ...], str, list[tuple[str, str]], bool]
 
 
-def _media_blocks() -> list[tuple[str, str]]:
-    """(the condition, what stands inside) for each @media block of the stylesheet."""
-    clean, shape = css_read(STYLESHEET.read_text(encoding="utf-8"))
-    blocks = []
-    for match in re.finditer(r"@media\b", shape, flags=re.IGNORECASE):
-        open_at = shape.index("{", match.end())
-        depth, cursor = 1, open_at + 1
-        while cursor < len(shape) and depth:
-            depth += {"{": 1, "}": -1}.get(shape[cursor], 0)
+def _read() -> tuple[str, str]:
+    return css_read(STYLESHEET.read_text(encoding="utf-8"))
+
+
+def _blocks() -> tuple[list[Block], str]:
+    """(every block of the stylesheet with where it stands, the text that stands in no block).
+
+    A block is (the blocks around it, its own prelude, its own declarations,
+    whether it is closed). css_rules gives the same rules flattened; this keeps
+    what flattening loses, which is where a rule stands.
+    """
+    clean, shape = _read()
+    found: list[Block | None] = []
+
+    def walk(start: int, stop: int, around: tuple[str, ...]) -> tuple[list[tuple[str, str]], str]:
+        own_clean: list[str] = []
+        own_shape: list[str] = []
+        cursor = item = start
+        while cursor < stop:
+            if shape[cursor] == ";":
+                own_clean.append(clean[item:cursor + 1])
+                own_shape.append(shape[item:cursor + 1])
+                item = cursor + 1
+            elif shape[cursor] == "{":
+                depth, end = 1, cursor + 1
+                while end < stop and depth:
+                    depth += {"{": 1, "}": -1}.get(shape[end], 0)
+                    end += 1
+                prelude = " ".join(clean[item:cursor].split())
+                index = len(found)
+                found.append(None)
+                declarations, _ = walk(cursor + 1, end - 1 if depth == 0 else stop, around + (prelude,))
+                found[index] = (around, prelude, declarations, depth == 0)
+                item = cursor = end
+                continue
             cursor += 1
-        blocks.append((" ".join(clean[match.end():open_at].split()), clean[open_at + 1:cursor - 1]))
-    return blocks
+        own_clean.append(clean[item:stop])
+        own_shape.append(shape[item:stop])
+        return _declarations("".join(own_clean), "".join(own_shape)), "".join(own_clean)
+
+    _, loose = walk(0, len(shape), ())
+    return [block for block in found if block is not None], loose
+
+
+def _top() -> list[tuple[str, list[tuple[str, str]]]]:
+    """The rules at the top level, which are the ones that apply whatever the screen."""
+    return [
+        (prelude, declarations) for around, prelude, declarations, _ in _blocks()[0] if not around and not prelude.startswith("@")
+    ]
+
+
+def _rule(selector: str) -> dict[str, str]:
+    found = [declarations for name, declarations in _top() if name == selector]
+    assert len(found) == 1, f"{selector} is one rule at the top level"
+    assert len(dict(found[0])) == len(found[0]), f"{selector} declares a property twice"
+    return dict(found[0])
 
 
 def _pages() -> list[Path]:
@@ -667,54 +726,54 @@ def _scripts() -> list[tuple[str, str]]:
     return found
 
 
-def _rule(selector: str) -> dict[str, str]:
-    found = [declarations for name, declarations in _stylesheet() if name == selector]
-    assert len(found) == 1, f"{selector} is one rule"
-    return dict(found[0])
-
-
 class PaletteTests(unittest.TestCase):
+    def test_rules_stand_at_the_top_level_or_directly_inside_media_and_nowhere_else(self):
+        """Where a rule stands decides whether it applies, so the stylesheet keeps to a shape that can be read.
+
+        A rule nested in another rule, @media inside @media, a block that is
+        never closed and text outside any block are refused. So is every
+        at-rule but @media.
+        """
+        blocks, loose = _blocks()
+        _, shape = _read()
+        self.assertEqual({name.lower() for name in re.findall(r"@([A-Za-z-]+)", shape)}, AT_RULES)
+        self.assertEqual(loose.strip(), "", "text outside any block")
+        for around, prelude, _, closed in blocks:
+            self.assertTrue(closed, f"{prelude} is never closed")
+            if around:
+                self.assertEqual(len(around), 1, f"{prelude} is nested in {' > '.join(around)}")
+                self.assertRegex(around[0], r"(?i)^@media\b", f"{prelude} is nested in {around[0]}")
+                self.assertFalse(prelude.startswith("@"), f"{prelude} stands inside {around[0]}")
+            elif prelude.startswith("@"):
+                self.assertRegex(prelude, r"(?i)^@media\b")
+            self.assertNotEqual(prelude, "", "a block without a selector")
+
     def test_the_role_block_is_the_first_rule_and_has_kalivs_values(self):
-        selector, declarations = _stylesheet()[0]
+        selector, declarations = _top()[0]
         self.assertEqual(selector, ":root")
         self.assertEqual({name: value.upper() for name, value in declarations}, KALIV_ROLES)
         self.assertEqual(len(declarations), len(KALIV_ROLES), "each role is declared once in the block")
+        around, prelude, first, _ = _blocks()[0][0]
+        self.assertEqual((around, prelude, first), ((), ":root", declarations), "the role block is the first block of the file")
 
     def test_a_role_is_declared_nowhere_else_and_the_sites_own_names_only_where_listed(self):
         """A role declared a second time wins the cascade, wherever it is declared. So does a re-pointed name.
 
-        `body { --focus: var(--kaliv-light-canvas); }` names no colour, points
+        `body { --focus: var(--kaliv-dark-canvas); }` names no colour, points
         at a role that exists, and makes the focus ring the colour of the page.
         """
         declared = [
-            (selector, name, value)
-            for selector, declarations in _stylesheet()[1:]
+            (around, prelude, name, value)
+            for around, prelude, declarations, _ in _blocks()[0][1:]
             for name, value in declarations
             if name.startswith("--")
         ]
-        for selector, name, _ in declared:
-            self.assertNotIn(name, KALIV_ROLES, f"{name} is declared again in {selector}")
-        expected = [(selector, name, f"var({role})") for (selector, name), role in ALIAS_DECLARATIONS.items()]
-        expected += [(selector, name, value) for (selector, name), value in OTHER_DECLARATIONS.items()]
+        for _, prelude, name, _ in declared:
+            self.assertNotIn(name, KALIV_ROLES, f"{name} is declared again in {prelude}")
+        expected = [((), selector, name, f"var({role})") for (selector, name), role in ALIAS_DECLARATIONS.items()]
+        expected += [((), selector, name, value) for (selector, name), value in OTHER_DECLARATIONS.items()]
         self.assertEqual(sorted(declared), sorted(expected))
         self.assertLessEqual(set(ALIAS_DECLARATIONS.values()), set(KALIV_ROLES))
-
-    def test_media_is_the_only_at_rule_and_declares_no_name(self):
-        """The list of where a name is declared is read from flattened rules, so nothing may be declared under a condition."""
-        _, shape = css_read(STYLESHEET.read_text(encoding="utf-8"))
-        self.assertEqual({name.lower() for name in re.findall(r"@([A-Za-z-]+)", shape)}, AT_RULES)
-        inside = [
-            f"@media: {selector} {{ {name} }}"
-            for _, block in _media_blocks()
-            for selector, declarations in css_rules(block)
-            for name, _ in declarations
-            if name.startswith("--")
-        ]
-        self.assertEqual(inside, [])
-
-    def test_the_rules_for_focus_are_exactly_these(self):
-        focus = [(selector, declarations) for selector, declarations in _stylesheet() if ":focus" in selector]
-        self.assertEqual(focus, FOCUS_RULES)
 
     def test_no_rule_names_a_colour_of_its_own(self):
         """Below the role block a colour is a role.
@@ -724,25 +783,78 @@ class PaletteTests(unittest.TestCase):
         the rest cannot be held to a list of values.
         """
         own, refused = [], []
-        for index, (selector, declarations) in enumerate(_stylesheet()):
+        for index, (_, prelude, declarations, _) in enumerate(_blocks()[0]):
             for name, value in declarations:
                 literals, other = colours_in(value)
-                refused += [f"{selector} {{ {name}: {item} }}" for item in other]
+                refused += [f"{prelude} {{ {name}: {item} }}" for item in other]
                 if index == 0 and name in KALIV_ROLES:
                     continue
-                own += [f"{selector} {{ {name}: #{literal} }}" for literal in literals]
+                own += [f"{prelude} {{ {name}: #{literal} }}" for literal in literals]
         self.assertEqual(own, [])
         self.assertEqual(refused, [])
 
     def test_every_role_used_is_declared_and_every_role_is_used(self):
         used = {
             name
-            for _, declarations in _stylesheet()
+            for _, _, declarations, _ in _blocks()[0]
             for _, value in declarations
             for name in re.findall(r"var\(\s*(--[A-Za-z0-9_-]+)", value)
         }
         self.assertLessEqual(used, set(KALIV_ROLES) | ALIASES | OTHER_PROPERTIES)
         self.assertLessEqual(set(KALIV_ROLES), used, "a declared role nothing uses is a leftover")
+
+    def test_the_rules_for_focus_are_exactly_these_and_stand_at_the_top_level(self):
+        """A focus rule inside @media applies only when the condition holds, and `a { outline: none }` needs no :focus."""
+        blocks, _ = _blocks()
+        focus = [(around, prelude, declarations) for around, prelude, declarations, _ in blocks if ":focus" in prelude]
+        self.assertEqual(focus, [((), selector, declarations) for selector, declarations in FOCUS_RULES])
+        elsewhere = [
+            f"{prelude} {{ {name}: {value} }}"
+            for around, prelude, declarations, _ in blocks
+            for name, value in declarations
+            if (name.startswith("outline") or name == "all") and (around, prelude, declarations) not in focus
+        ]
+        self.assertEqual(elsewhere, [])
+
+    def test_print_is_dark_ink_on_paper_and_the_ink_is_used_nowhere_else(self):
+        """A printer leaves backgrounds out, so the dark theme's light text has to be replaced on paper.
+
+        The print block is one block at the top level. `!important` is used
+        only where IMPORTANT lists it, so no rule can be set above the print
+        rule; and the ink is named twice in the file, where it is declared and
+        here.
+        """
+        blocks, _ = _blocks()
+        clean, _ = _read()
+        printing = [(around, prelude) for around, prelude, _, _ in blocks if re.search(r"(?i)^@media\b.*\bprint\b", prelude)]
+        self.assertEqual(printing, [((), "@media print")])
+        everything = [declarations for around, prelude, declarations, _ in blocks if around == ("@media print",) and prelude == "*"]
+        self.assertEqual(everything, [PRINT_EVERYTHING])
+        important = [
+            (around, prelude, name)
+            for around, prelude, declarations, _ in blocks
+            for name, value in declarations
+            if re.search(r"!\s*important", value, flags=re.IGNORECASE)
+        ]
+        self.assertEqual(important, IMPORTANT)
+        self.assertEqual(len(re.findall(rf"{PRINT_INK}(?![\w-])", clean)), 2)
+
+    def test_the_whole_site_stands_on_the_dark_canvas(self):
+        selector, declarations = _top()[1]
+        self.assertEqual(selector, ":root")
+        self.assertEqual(dict(declarations)["color-scheme"], "dark")
+        body = _rule("body")
+        self.assertEqual(body["background"], "var(--paper)")
+        self.assertEqual(body["color"], "var(--ink)")
+        self.assertEqual(_rule(".site-header")["background"], "var(--dark)")
+        for page in ("404", "offline"):
+            self.assertEqual(_rule(f":where(.page-{page}) body")["background"], "var(--kaliv-dark-canvas)")
+            self.assertEqual(_rule(f":root:where(.page-{page})")["color-scheme"], "dark")
+
+    def test_the_primary_action_is_the_kaliv_gold_button(self):
+        primary = _rule(".primary")
+        self.assertEqual(primary["background"], "var(--kaliv-gold-fill)")
+        self.assertEqual(primary["color"], "var(--kaliv-gold-on)")
 
     def test_site_css_is_the_only_stylesheet_and_no_template_styles_itself(self):
         for path in _pages():
@@ -794,35 +906,6 @@ class PaletteTests(unittest.TestCase):
             self.assertNotRegex(script, r"(?<![\w-])--kaliv-[a-z-]+", where)
             self.assertEqual(injected_stylesheets(script), ([], []), f"{where} adds a stylesheet")
             self.assertEqual(markup_css_sources(where, script), [], f"{where} builds markup that styles itself")
-
-    def test_the_primary_action_is_the_kaliv_gold_button(self):
-        primary = _rule(".primary")
-        self.assertEqual(primary["background"], "var(--kaliv-gold-fill)")
-        self.assertEqual(primary["color"], "var(--kaliv-gold-on)")
-
-    def test_the_whole_site_stands_on_the_dark_canvas(self):
-        selector, declarations = _stylesheet()[1]
-        root = dict(declarations)
-        self.assertEqual(selector, ":root")
-        self.assertEqual(root["color-scheme"], "dark")
-        body = [dict(declarations) for selector, declarations in _stylesheet() if selector == "body"][0]
-        self.assertEqual(body["background"], "var(--paper)")
-        self.assertEqual(body["color"], "var(--ink)")
-        self.assertEqual(_rule(".site-header")["background"], "var(--dark)")
-        for page in ("404", "offline"):
-            self.assertEqual(_rule(f":where(.page-{page}) body")["background"], "var(--kaliv-dark-canvas)")
-            self.assertEqual(_rule(f":root:where(.page-{page})")["color-scheme"], "dark")
-
-    def test_print_is_dark_ink_on_paper_and_the_ink_is_used_nowhere_else(self):
-        """A printer leaves backgrounds out, so the dark theme's light text has to be replaced on paper."""
-        printed = [inside for condition, inside in _media_blocks() if condition == "print"]
-        self.assertEqual(len(printed), 1)
-        everything = dict(css_rules(printed[0]))["*"]
-        self.assertEqual(dict(everything)["color"], f"var({PRINT_INK}) !important")
-        self.assertEqual(dict(everything)["background"], "transparent !important")
-        clean, _ = css_read(STYLESHEET.read_text(encoding="utf-8"))
-        self.assertEqual(clean.count(f"var({PRINT_INK})"), printed[0].count(f"var({PRINT_INK})"))
-        self.assertEqual(printed[0].count(f"var({PRINT_INK})"), 1)
 
 
 if __name__ == "__main__":

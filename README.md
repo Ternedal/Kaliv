@@ -36,9 +36,10 @@ Siderne ligger som skabeloner i `templates/` og bygges til `_site/`:
 | `assets/` | Hero-billede i tre størrelser, Kaliv-ankh i guld og ikoner |
 | `tools/build.py` | Buildet. Kun Pythons standardbibliotek |
 | `tools/test_build.py` | Tests af status, fælles komponenter, statisk engelsk og indholdshash |
-| `tools/test_palette.py` | Holder farverne: rollerne i `site.css`, temafarven i skabeloner og manifest, og at scripts ikke sætter stil |
+| `tools/test_palette.py` | Holder farverne i teksten: rollerne i `site.css`, hvor sitets egne navne erklæres, stylesheetets form, temafarven i skabeloner og manifest, og at scripts ikke sætter stil |
 | `tools/check-release.py`, `tools/test_release.py` | Ugentlig kontrol af seneste ModelRig-release og tests af rapporteringen |
 | `tools/check-site.mjs` | Kontrol af det byggede site i CI |
+| `tools/check-palette.mjs` | Farvepåstandene spurgt i Chrome: mørk bund, guld primærknap, synlig fokusring, print. Køres af `check-site.mjs` |
 | `docs/qa/issue-6/` | Målinger og skærmbilleder fra rettelserne i [issue #6](https://github.com/Ternedal/Kaliv/issues/6) |
 
 Sitet har ingen eksterne ressourcer, og buildet har ingen afhængigheder ud over Python 3. [`tools/README.md`](tools/README.md) beskriver markører og filtre i skabelonerne.
