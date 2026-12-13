@@ -78,6 +78,14 @@ skrives som `var(--kaliv-…)` eller gennem et af sitets egne navne (`--ink`,
 på en rolle. Skal en ny farve bruges, tilføjes rollen i blokken med tokenfilens
 værdi og i `KALIV_ROLES` i `tools/test_palette.py`.
 
+Sitets egne navne erklæres kun dér, hvor `ALIAS_DECLARATIONS` i testen siger:
+én gang på `:root`, `--focus` igen i hver mørk del, og tre på 404-siden. Peges
+et navn om et andet sted, flytter alle de regler, der bruger det, uden at der
+står en farve nogen steder; derfor er listen lukket. Af samme grund er `@media`
+den eneste at-regel i filen, intet navn erklæres inde i `@media`, og reglerne
+for fokus står som en liste i testen. En ny mørk del, et nyt navn eller en
+ændret fokusring skal skrives ind i listerne.
+
 `tools/test_palette.py` holder det: rollernes værdier, at ingen regel nævner
 en farve selv, at skabelonerne ikke har `<style>` eller `style`-attributter,
 at `theme-color` i skabeloner og manifest er `--kaliv-dark-canvas`, og at

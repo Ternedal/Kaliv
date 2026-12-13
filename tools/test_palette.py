@@ -59,11 +59,55 @@ KALIV_ROLES = {
     "--kaliv-gold-on": "#2B1C05",
     "--kaliv-gold-tint": "#D4AB5229",
 }
-# The site's own names for where a role is used. Each may only point at a
-# role, and may be pointed somewhere else inside a dark part of the page.
-ALIASES = {"--ink", "--muted", "--paper", "--line", "--accent", "--focus", "--dark"}
-# Not a colour: the monospace font list.
-OTHER_PROPERTIES = {"--mono"}
+# The site's own names for where a role is used, with every place one of them
+# is declared and the role it points at there. This is the whole list. A name
+# declared in any other rule, a second time, inside @media, or pointing at
+# another role is refused: re-pointing a name moves every rule that uses it,
+# without a colour being written anywhere.
+#
+# The light part of a page sets the names once, on :root. A dark part re-points
+# --focus and nothing else. The 404 page is dark throughout and re-points the
+# three it uses; the offline page uses none.
+ALIAS_DECLARATIONS = {
+    (":root", "--ink"): "--kaliv-light-text",
+    (":root", "--muted"): "--kaliv-light-muted",
+    (":root", "--paper"): "--kaliv-light-canvas",
+    (":root", "--line"): "--kaliv-light-border",
+    (":root", "--accent"): "--kaliv-light-accent",
+    (":root", "--focus"): "--kaliv-light-accent",
+    (":root", "--dark"): "--kaliv-dark-canvas",
+    (".site-header", "--focus"): "--kaliv-dark-accent",
+    (".landing", "--focus"): "--kaliv-dark-accent",
+    (".vr-section", "--focus"): "--kaliv-dark-accent",
+    (".site-footer", "--focus"): "--kaliv-dark-accent",
+    (":root:where(.page-404)", "--accent"): "--kaliv-dark-accent",
+    (":root:where(.page-404)", "--line"): "--kaliv-dark-border",
+    (":root:where(.page-404)", "--muted"): "--kaliv-dark-muted",
+}
+ALIASES = {name for _, name in ALIAS_DECLARATIONS}
+# Not a colour: the monospace font list. Declared once.
+OTHER_DECLARATIONS = {(":root", "--mono"): "ui-monospace,Consolas,monospace"}
+OTHER_PROPERTIES = {name for _, name in OTHER_DECLARATIONS}
+# The at-rules the stylesheet uses. @import brings in another stylesheet,
+# @property can give a name a value no rule declares, and @layer and @supports
+# change which declaration wins; none of them is used, so none is allowed.
+AT_RULES = {"media"}
+# Every rule that says how focus looks, in the order they stand. The ring takes
+# its colour from --focus, which the list above holds to an accent that shows
+# on the ground it is on.
+FOCUS_RULES = [
+    ("main:focus", [("outline", "none")]),
+    (
+        'a:focus-visible,summary:focus-visible,button:focus-visible,[tabindex="0"]:focus-visible',
+        [("outline", "3px solid var(--focus)"), ("outline-offset", "5px")],
+    ),
+    (".skip-link:focus", [("transform", "translateY(0)")]),
+    (":where(.page-404) a:focus-visible", [("outline", "2px solid var(--kaliv-dark-text)"), ("outline-offset", "4px")]),
+    (
+        ":where(.page-offline) button:focus-visible",
+        [("outline", "2px solid var(--kaliv-dark-text)"), ("outline-offset", "4px")],
+    ),
+]
 # The browser's own page colour, where a page says it in markup or in the manifest.
 THEME_COLOUR = KALIV_ROLES["--kaliv-dark-canvas"]
 
@@ -611,6 +655,20 @@ def _stylesheet() -> list[tuple[str, list[tuple[str, str]]]]:
     return css_rules(STYLESHEET.read_text(encoding="utf-8"))
 
 
+def _media_blocks() -> list[str]:
+    """What stands inside each @media block of the stylesheet."""
+    clean, shape = css_read(STYLESHEET.read_text(encoding="utf-8"))
+    blocks = []
+    for match in re.finditer(r"@media\b", shape, flags=re.IGNORECASE):
+        open_at = shape.index("{", match.end())
+        depth, cursor = 1, open_at + 1
+        while cursor < len(shape) and depth:
+            depth += {"{": 1, "}": -1}.get(shape[cursor], 0)
+            cursor += 1
+        blocks.append(clean[open_at + 1:cursor - 1])
+    return blocks
+
+
 def _pages() -> list[Path]:
     return sorted(TEMPLATES.glob("*.html")) + sorted((TEMPLATES / "partials").glob("*.html"))
 
@@ -636,17 +694,41 @@ class PaletteTests(unittest.TestCase):
         self.assertEqual({name: value.upper() for name, value in declarations}, KALIV_ROLES)
         self.assertEqual(len(declarations), len(KALIV_ROLES), "each role is declared once in the block")
 
-    def test_a_role_is_declared_nowhere_else_and_an_alias_only_points_at_a_role(self):
-        """A role declared a second time wins the cascade, wherever it is declared."""
-        for index, (selector, declarations) in enumerate(_stylesheet()[1:], 1):
-            for name, value in declarations:
-                if not name.startswith("--"):
-                    continue
-                self.assertNotIn(name, KALIV_ROLES, f"{name} is declared again in rule {index}, {selector}")
-                self.assertIn(name, ALIASES | OTHER_PROPERTIES, f"{selector} declares {name}")
-                if name in ALIASES:
-                    role = re.fullmatch(r"var\((--kaliv-[a-z-]+)\)", value)
-                    self.assertTrue(role and role.group(1) in KALIV_ROLES, f"{selector} {{ {name}: {value} }}")
+    def test_a_role_is_declared_nowhere_else_and_the_sites_own_names_only_where_listed(self):
+        """A role declared a second time wins the cascade, wherever it is declared. So does a re-pointed name.
+
+        `body { --focus: var(--kaliv-light-canvas); }` names no colour, points
+        at a role that exists, and makes the focus ring the colour of the page.
+        """
+        declared = [
+            (selector, name, value)
+            for selector, declarations in _stylesheet()[1:]
+            for name, value in declarations
+            if name.startswith("--")
+        ]
+        for selector, name, _ in declared:
+            self.assertNotIn(name, KALIV_ROLES, f"{name} is declared again in {selector}")
+        expected = [(selector, name, f"var({role})") for (selector, name), role in ALIAS_DECLARATIONS.items()]
+        expected += [(selector, name, value) for (selector, name), value in OTHER_DECLARATIONS.items()]
+        self.assertEqual(sorted(declared), sorted(expected))
+        self.assertLessEqual(set(ALIAS_DECLARATIONS.values()), set(KALIV_ROLES))
+
+    def test_media_is_the_only_at_rule_and_declares_no_name(self):
+        """The list of where a name is declared is read from flattened rules, so nothing may be declared under a condition."""
+        _, shape = css_read(STYLESHEET.read_text(encoding="utf-8"))
+        self.assertEqual({name.lower() for name in re.findall(r"@([A-Za-z-]+)", shape)}, AT_RULES)
+        inside = [
+            f"@media: {selector} {{ {name} }}"
+            for block in _media_blocks()
+            for selector, declarations in css_rules(block)
+            for name, _ in declarations
+            if name.startswith("--")
+        ]
+        self.assertEqual(inside, [])
+
+    def test_the_rules_for_focus_are_exactly_these(self):
+        focus = [(selector, declarations) for selector, declarations in _stylesheet() if ":focus" in selector]
+        self.assertEqual(focus, FOCUS_RULES)
 
     def test_no_rule_names_a_colour_of_its_own(self):
         """Below the role block a colour is a role.
