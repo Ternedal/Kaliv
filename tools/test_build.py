@@ -43,12 +43,13 @@ class BuildTests(unittest.TestCase):
         self.project["latest_release"]["version"] = "9.8.7"
         self.project["latest_release"]["published"] = "2030-12-23"
         self.project["updated"] = "2030-12-24"
+        self.project["modified"] = "2030-12-25"
         self.save()
         files = build(self.root)["files"]
         for name in ("index.html", "download.html", "proofs.html", "progress.html", "llms.txt"):
             self.assertIn("v9.8.7", files[name].decode(), name)
         for name in ("index.html", "brief.html", "hub.html", "proofs.html", "architecture.html", "progress.html", "sitemap.xml"):
-            self.assertIn("2030-12-24", files[name].decode(), name)
+            self.assertIn("2030-12-25", files[name].decode(), name)
         self.assertIn("24. december 2030", files["index.html"].decode())
         self.assertIn("24 December 2030", files["en/index.html"].decode())
         self.assertIn("2030-12-23", files["llms.txt"].decode())
@@ -56,6 +57,63 @@ class BuildTests(unittest.TestCase):
         self.assertTrue(manifest["latest_release"]["tag_url"].endswith("v9.8.7"))
         self.assertEqual(manifest["supporting_evidence"][0]["name"], "Kaliv v9.8.7 release")
         self.assertEqual(manifest["source_snapshot"]["recorded"], self.project["source_snapshot"]["recorded"])
+
+    def test_the_reviewed_date_and_the_modified_date_do_not_stand_in_for_each_other(self):
+        # `updated` says when the documented status was last reviewed. `modified`
+        # says when the published pages last changed. A release or a change of
+        # wording moves the second; only a review moves the first.
+        self.project["updated"] = "2030-12-24"
+        self.project["modified"] = "2030-12-25"
+        self.save()
+        files = {name: data.decode() for name, data in build(self.root)["files"].items() if name.endswith((".html", ".xml", ".txt", ".json"))}
+        manifest = json.loads(files["project.json"])
+
+        self.assertEqual(manifest["updated"], "2030-12-24")
+        self.assertEqual(manifest["qualification_snapshot"]["reviewed"], "2030-12-24")
+        self.assertIn("Content reviewed: 2030-12-24.", files["llms.txt"])
+        for name, text in (("index.html", "Gennemgået 24. december 2030"), ("progress.html", "Gennemgået 24. december 2030"),
+                           ("en/index.html", "Reviewed 24 December 2030"), ("en/progress.html", "Reviewed 24 December 2030")):
+            self.assertIn(text, files[name], name)
+
+        self.assertEqual(manifest["modified"], "2030-12-25")
+        self.assertEqual(files["sitemap.xml"].count("<lastmod>2030-12-25</lastmod>"), 14)
+        self.assertEqual(files["sitemap.xml"].count("<lastmod>"), 14)
+        dated = {}
+        for name in (name for name in files if name.endswith(".html")):
+            for node in elements(Document(files[name]).root):
+                if node.tag == "script" and node.attrs.get("type") == "application/ld+json":
+                    data = json.loads("".join(node.children))
+                    if "dateModified" in data:
+                        dated[name] = data["dateModified"]
+        pages = ("architecture", "brief", "download", "hub", "index", "progress", "proofs")
+        self.assertEqual(set(dated), {prefix + page + ".html" for page in pages for prefix in ("", "en/")})
+        self.assertEqual(set(dated.values()), {"2030-12-25"})
+
+        # Neither date is to be found where the other one belongs.
+        self.assertEqual(files["project.json"].count("2030-12-25"), 1)
+        self.assertEqual(files["project.json"].count("2030-12-24"), 2)
+        for name, text in files.items():
+            if name == "project.json":
+                continue
+            self.assertNotIn("25. december 2030", text, name)
+            self.assertNotIn("25 December 2030", text, name)
+            if name != "llms.txt":
+                self.assertNotIn("2030-12-24", text, name)
+        self.assertNotIn("2030-12-25", files["llms.txt"])
+
+    def test_the_modified_date_cannot_be_older_than_what_it_covers(self):
+        self.project["latest_release"]["published"] = "2030-06-01"
+        self.project["updated"] = "2030-06-01"
+        self.project["modified"] = "2030-06-01"
+        self.save()
+        build(self.root)
+        for change in ({"updated": "2030-06-02"}, {"published": "2030-06-02"}):
+            project = json.loads(json.dumps(self.project))
+            project["updated"] = change.get("updated", project["updated"])
+            project["latest_release"]["published"] = change.get("published", project["latest_release"]["published"])
+            (self.root / "project.json").write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "modified must not be earlier"):
+                build(self.root)
 
     def test_proof_state_changes_counts_labels_and_descriptions(self):
         self.project["v1_proofs"][0]["status"] = "closed"
@@ -197,7 +255,7 @@ class BuildTests(unittest.TestCase):
             for script in (n for n in nodes if n.tag == "script" and not n.attrs.get("src")):
                 digest = b64encode(sha256("".join(script.children).encode()).digest()).decode()
                 self.assertIn("'sha256-" + digest + "'", policy)
-        self.project["updated"] = "2030-12-24"
+        self.project["modified"] = "2030-12-24"
         self.save()
         after = build(self.root)
         def policy(result):
