@@ -16,9 +16,28 @@ Denne note siger kun, hvad der er gjort for at få kladden til at stå på main,
 | `templates/sitemap.xml`, to nye linjer | `lastmod` fra `updated` | `lastmod` fra `modified` | Som de 14 andre. |
 | `templates/index.html`, `templates/progress.html` | `theme-color` `#080c12`; `dateModified` fra `updated` | mains værdier; kladdens nye beskrivelser | Konflikt; begge sider af den er bevaret. |
 | `templates/404.html`, `templates/offline.html` | ankh som dekorativt billede uden alt-tekst | kladdens valg | Konflikt med en alt-tekst, #24 rettede; kladdens løsning er den mest gennemtænkte. |
-| Tests og tjek | 23 tests | 39 tests; privatlivssiden er med i de to datotests' lister og i `tools/check-palette.mjs` | main har fået flere tests siden. |
+| `templates/download.html`, trin 3 i første start | én serverstart med `MODELRIG_HOST = "0.0.0.0"`, beskrevet som "tilgængelig på dit betroede lokalnet" | lokal start (127.0.0.1) først; derefter start på netværket med forklaring af `0.0.0.0`, en firewall-regel og tre forbehold | Review 6327646250; se afsnittet nedenfor. |
+| Tests og tjek | 23 tests | 40 tests; privatlivssiden er med i de to datotests' lister og i `tools/check-palette.mjs`; en ny test holder trin 3 | main har fået flere tests siden. |
 
-Alt andet i kladden er båret uændret over: teksterne, de to Android-optagelser, de to nye partials, ændringen af sprogredirect og CSP, og kladdens egne tests.
+Alt andet i kladden er båret uændret over: de øvrige tekster, de to Android-optagelser, de to nye partials, ændringen af sprogredirect og CSP, og kladdens egne tests.
+
+## Trin 3: hvad serveren lytter på (review 6327646250)
+
+Kladden startede serveren med `MODELRIG_HOST = "0.0.0.0"` og skrev, at det gjorde den tilgængelig på "dit betroede lokalnet". Reviewet på `8be17e97` fandt, at `0.0.0.0` binder alle IPv4-interfaces, ikke kun lokalnettet, og at backend'en er ren HTTP. Rigtigt set, og kilden siger det selv:
+
+| Påstand i den nye tekst | Kilde | |
+|---|---|---|
+| Uden `MODELRIG_HOST` lytter serveren kun på 127.0.0.1 | ModelRig v2.0.21, `backend/internal/config/config.go`: `ServerHost: "127.0.0.1"`; serveren advarer selv ved start (`main.go`) | holder |
+| `-pair` og `http://localhost:8080` virker i begge opsætninger | `main.go`, `pairServerBaseURL`: en wildcard-binding nås over loopback | holder |
+| Undgå at gøre den ukrypterede backend tilgængelig fra internettet | `deploy/README.md`, "Remote access" | holder |
+| Windows Firewall blokerer indgående trafik, medmindre en regel tillader den; en regel kan begrænses til programmet, TCP-porten, `LocalSubnet` og profilen `Private` | Microsoft Learn: "Windows Firewall rules" og `New-NetFirewallRule` | parametrene findes |
+| Opret reglen før første start; uden en regel spørger Windows, og et nej opretter blokeringsregler, som vinder over tilladelser | Microsoft Learn: "Windows Firewall rules" | fulgt i rækkefølgen |
+
+Vejledningen binder ikke serveren til riggens egen LAN-adresse. Det ville være snævrere, men så når hverken `-pair` i et nyt vindue eller `http://localhost:8080` serveren, medmindre adressen også sættes dér, og det er en fælde i en førstegangsvejledning.
+
+`test_first_run_guide_says_what_listening_on_the_network_exposes` holder afsnittet på dansk og engelsk: den lokale start står først og sætter ikke `MODELRIG_HOST`; forklaringen og hele firewall-kommandoen står før starten på netværket; advarslen om routeren er der. 14 måder at svække afsnittet på fanges alle. Mod `8be17e97` fejler testen.
+
+Firewall-kommandoen er skrevet efter Microsofts dokumentation. Den er ikke kørt på en Windows-maskine.
 
 ## Tjekket igen mod ModelRig v2.0.21
 
@@ -55,7 +74,7 @@ De tre første er kladdens egne og står stadig åbne. De to sidste er nye.
 
 ## Validering
 
-- 39 Python-tests består (37 på main plus kladdens to).
+- 40 Python-tests består (37 på main, kladdens to og én ny for trin 3).
 - `node tools/check-site.mjs` lokalt med CI's pakkeversioner: ingen fejl. Det dækker kladdens egne tjek (forsidens svar over folden, sprog, CSP, offline) og mains (farver og fokusringe på ti sider, 170 elementer, laveste andel af ringen tegnet 88 %).
 - De 14 mutationer mod adskillelsen af de to datoer fanges alle på den flettede gren.
 - Set i headless Chrome på 1280 og 390 px: forside, downloadsidens krav og fem trin, privatlivssiden og statussiden. Billederne `2026-12-14-*.jpg` ligger her.

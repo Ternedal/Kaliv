@@ -96,10 +96,24 @@ ollama pull nomic-embed-text</pre>
 <pre>Set-Location C:\Kaliv
 $env:MODELRIG_GEN_MODEL = "qwen3:8b"
 .\modelrig-worker-windows-x64.exe</pre>
-<p data-en="Start the server in the second window. MODELRIG_HOST makes it reachable on your trusted local network:">Start serveren i det andet vindue. MODELRIG_HOST gør den tilgængelig på dit betroede lokalnet:</p>
+<p data-en="Start the server in the second window. Without MODELRIG_HOST it listens on 127.0.0.1 only, so only programs on the rig itself can reach it. That is enough if you only use the Windows client on the same machine:">Start serveren i det andet vindue. Uden MODELRIG_HOST lytter den kun på 127.0.0.1, så kun programmer på riggen selv kan nå den. Det er nok, hvis du kun bruger Windows-klienten på samme maskine:</p>
+<pre>Set-Location C:\Kaliv
+.\modelrig-server-windows-x64.exe</pre>
+<p data-en="For a phone or another computer to reach the rig, the server has to listen on the network. 0.0.0.0 means every IPv4 network the machine is on, not just your home network: a public Wi-Fi or a VPN too, if the rig is connected to one. The connection is HTTP without encryption.">Skal en telefon eller en anden computer kunne nå riggen, skal serveren lytte på netværket. 0.0.0.0 betyder alle maskinens IPv4-netværk, ikke kun dit hjemmenet: også et offentligt Wi-Fi eller et VPN, hvis riggen er på det. Forbindelsen er HTTP uden kryptering.</p>
+<p data-en="So limit access before you start the server on the network. Run this once in PowerShell as administrator. The rule only allows TCP 8080 to the server from your local network, and only while Windows treats the network as private:">Begræns derfor adgangen, før du starter serveren på netværket. Kør dette én gang i PowerShell som administrator. Reglen tillader kun TCP 8080 til serveren fra dit lokalnet, og kun når Windows har netværket som privat:</p>
+<pre>New-NetFirewallRule -DisplayName "Kaliv ModelRig LAN" `
+  -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8080 `
+  -Program "C:\Kaliv\modelrig-server-windows-x64.exe" `
+  -RemoteAddress LocalSubnet -Profile Private</pre>
+<p data-en="Then start the server:">Start så serveren:</p>
 <pre>Set-Location C:\Kaliv
 $env:MODELRIG_HOST = "0.0.0.0"
 .\modelrig-server-windows-x64.exe</pre>
+<ul>
+<li data-en="Your home network has to be set as a private network in Windows. On a network set as public the rule does not apply, and the server should not be reachable there.">Dit hjemmenet skal stå som privat netværk i Windows. På et netværk, der står som offentligt, gælder reglen ikke, og serveren skal ikke kunne nås dér.</li>
+<li data-en="If Windows Firewall still asks for access, allow private networks only.">Spørger Windows Firewall alligevel om adgang, så tillad kun private netværk.</li>
+<li data-en="Do not open port 8080 in your router, and do not make the server reachable from the internet. Access from outside the home needs a separate, secured setup.">Åbn ikke port 8080 i routeren, og gør ikke serveren tilgængelig fra internettet. Adgang uden for hjemmet kræver en særskilt, sikret opsætning.</li>
+</ul>
 </li>
 <li>
 <p data-en="While the server is running, open a third PowerShell window and create a pairing code:">Mens serveren kører, åbn et tredje PowerShell-vindue, og opret en parringskode:</p>
