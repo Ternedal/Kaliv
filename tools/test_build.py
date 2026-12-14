@@ -1,5 +1,6 @@
 """Exercise propagation, reproducibility, cache invalidation and build failures."""
 
+import html
 import json
 from pathlib import Path
 import re
@@ -7,7 +8,7 @@ import shutil
 import tempfile
 import unittest
 
-from build import PUBLIC_FILES, ROOT, TEMPLATE_FILES, EN_FILES, LEGACY_SCRIPTS, LEGACY_STYLES, Document, elements, build, page_path
+from build import PUBLIC_FILES, ROOT, TEMPLATE_FILES, EN_FILES, LEGACY_SCRIPTS, LEGACY_STYLES, REDIRECT, Document, elements, build, page_path
 
 
 class BuildTests(unittest.TestCase):
@@ -76,8 +77,8 @@ class BuildTests(unittest.TestCase):
             self.assertIn(text, files[name], name)
 
         self.assertEqual(manifest["modified"], "2030-12-25")
-        self.assertEqual(files["sitemap.xml"].count("<lastmod>2030-12-25</lastmod>"), 14)
-        self.assertEqual(files["sitemap.xml"].count("<lastmod>"), 14)
+        self.assertEqual(files["sitemap.xml"].count("<lastmod>2030-12-25</lastmod>"), 16)
+        self.assertEqual(files["sitemap.xml"].count("<lastmod>"), 16)
         dated = {}
         for name in (name for name in files if name.endswith(".html")):
             for node in elements(Document(files[name]).root):
@@ -85,7 +86,7 @@ class BuildTests(unittest.TestCase):
                     data = json.loads("".join(node.children))
                     if "dateModified" in data:
                         dated[name] = data["dateModified"]
-        pages = ("architecture", "brief", "download", "hub", "index", "progress", "proofs")
+        pages = ("architecture", "brief", "download", "hub", "index", "privacy", "progress", "proofs")
         self.assertEqual(set(dated), {prefix + page + ".html" for page in pages for prefix in ("", "en/")})
         self.assertEqual(set(dated.values()), {"2030-12-25"})
 
@@ -121,10 +122,10 @@ class BuildTests(unittest.TestCase):
         files = build(self.root)["files"]
         self.assertNotIn("1/4", files["index.html"].decode())
         self.assertNotIn("1/4", files["brief.html"].decode())
-        self.assertIn("1/4", files["proofs.html"].decode())
-        self.assertIn("1/4", files["progress.html"].decode())
-        self.assertIn('>Bevist</span>', files["proofs.html"].decode())
-        self.assertIn('>Proven</span>', files["en/proofs.html"].decode())
+        self.assertIn("V1-kriterier: 1 af 4 bekræftet", files["proofs.html"].decode())
+        self.assertIn("V1-kriterier: 1 af 4 bekræftet", files["progress.html"].decode())
+        self.assertIn('>Bekræftet</span>', files["proofs.html"].decode())
+        self.assertIn('>Confirmed</span>', files["en/proofs.html"].decode())
         self.assertIn("Three of four public proof gates remain open.", files["llms.txt"].decode())
 
     def test_historical_heads_are_resolved_in_pages_and_manifest(self):
@@ -210,7 +211,7 @@ class BuildTests(unittest.TestCase):
         partial = self.root / "templates/partials/brand.html"
         partial.write_text(partial.read_text().replace("<strong>Kaliv</strong>", "<strong>Kaliv build test</strong>"))
         result = build(self.root)
-        for name in ("index", "brief", "hub", "architecture", "proofs", "progress", "download"):
+        for name in ("index", "brief", "hub", "architecture", "proofs", "progress", "download", "privacy"):
             for prefix in ("", "en/"):
                 html = result["files"][prefix + name + ".html"].decode()
                 self.assertIn("<strong>Kaliv build test</strong>", html)
@@ -218,7 +219,7 @@ class BuildTests(unittest.TestCase):
                 styles = [n for n in nodes if n.tag == "link" and n.attrs.get("rel") == "stylesheet"]
                 self.assertEqual(len(styles), 1)
                 self.assertTrue(styles[0].attrs["href"].startswith("/site.css?v="))
-                self.assertFalse(any(n.tag == "style" or (n.tag == "script" and not n.attrs.get("src") and n.attrs.get("type") != "application/ld+json") for n in nodes))
+                self.assertFalse(any(n.tag == "style" or (n.tag == "script" and not n.attrs.get("src") and n.attrs.get("type") != "application/ld+json" and "".join(n.children) != REDIRECT) for n in nodes))
                 nav = next(n for n in nodes if n.tag == "nav" and n.attrs.get("class") in ("header-actions", "primary-nav"))
                 current = [n for n in nav.children if not isinstance(n, str) and n.attrs.get("aria-current") == "page"]
                 self.assertEqual(len(current), 1 if name in ("brief", "download") else 0)
@@ -261,6 +262,139 @@ class BuildTests(unittest.TestCase):
         def policy(result):
             return next(n.attrs["content"] for n in elements(Document(result["files"]["en/index.html"].decode()).root) if n.attrs.get("http-equiv") == "Content-Security-Policy")
         self.assertNotEqual(policy(before), policy(after))
+
+    def test_legacy_language_redirect_is_early_without_blocking_site_js(self):
+        files = build(self.root)["files"]
+        self.assertNotIn("location.replace", files["site.js"].decode())
+        for name, data in files.items():
+            if not name.endswith(".html"):
+                continue
+            nodes = list(elements(Document(data.decode()).root))
+            self.assertFalse(any("blocking" in node.attrs for node in nodes), name)
+            head = next(n for n in nodes if n.tag == "head")
+            children = [n for n in head.children if not isinstance(n, str)]
+            redirects = [n for n in nodes if n.tag == "script" and "".join(n.children) == REDIRECT]
+            self.assertEqual(len(redirects), 0 if name.startswith("en/") else 1, name)
+            if redirects:
+                self.assertIs(children[2], redirects[0], name)
+            self.assertTrue(any(n.tag == "script" and n.attrs.get("src", "").startswith("/site.js?v=") and "defer" in n.attrs for n in nodes), name)
+
+    def test_visible_evidence_and_bilingual_page_structure(self):
+        files = build(self.root)["files"]
+        for name in ("index.html", "brief.html", "download.html", "progress.html", "proofs.html", "hub.html", "architecture.html", "privacy.html"):
+            structures = []
+            for prefix in ("", "en/"):
+                document = Document(files[prefix + name].decode())
+                main = next(n for n in elements(document.root) if n.tag == "main")
+                structures.append([(n.tag, n.attrs.get("id"), n.attrs.get("role")) for n in elements(main)])
+                def public_text(node):
+                    if isinstance(node, str):
+                        return node
+                    if node.tag in ("details", "script", "style"):
+                        return ""
+                    return " ".join(public_text(child) for child in node.children)
+                text = public_text(main)
+                self.assertNotRegex(text, r"\b[0-9a-f]{7,40}\b|(?:PR|issue)\s*#?\d+|NotFoundError")
+                self.assertNotRegex(text, r"\bUdviklet\b|\bDeveloped\b")
+            self.assertEqual(structures[0], structures[1], name)
+
+    def test_first_run_guide_says_what_listening_on_the_network_exposes(self):
+        # MODELRIG_HOST=0.0.0.0 binds every IPv4 interface, not only the home
+        # network, and the backend is plain HTTP. The guide has to say so. It
+        # must not leave the address or the port to a default: a variable stays
+        # set in a PowerShell window, and a configuration file can set both.
+        # And it must not present the firewall rule as more than it is, send
+        # the reader on to grant another permission in the firewall's dialog,
+        # or hand out a recipe for removing firewall rules: at the dialog the
+        # guide says stop, and have the configuration examined first.
+        files = {name: data.decode() for name, data in build(self.root)["files"].items() if name.endswith("download.html")}
+        server = ".\\modelrig-server-windows-x64.exe"
+        rule = ('New-NetFirewallRule -DisplayName "Kaliv ModelRig LAN" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8080 '
+                '-Program "C:\\Kaliv\\modelrig-server-windows-x64.exe" -RemoteAddress LocalSubnet -Profile Private')
+        program = '  -Program "C:\\Kaliv\\modelrig-server-windows-x64.exe" `'
+        port = '$env:MODELRIG_PORT = "8080"'
+        loopback = '$env:MODELRIG_HOST = "127.0.0.1"'
+        wildcard = '$env:MODELRIG_HOST = "0.0.0.0"'
+        cases = (
+            ("download.html",
+             "alle maskinens IPv4-netværk, ikke kun dit hjemmenet",
+             "Åbn ikke port 8080 i routeren",
+             ("en tilladelse, ikke en spærring",
+              "hvis Windows Firewall er slået til og blokerer indgående forbindelser",
+              "hvis ingen anden regel giver serveren eller port 8080 bredere adgang",
+              "ikke ét bestemt hjemmenet"),
+             "en anden regel kan gøre det",
+             ("så giv ikke adgang dér",
+              "Et ja opretter en ny tilladelse ved siden af reglen ovenfor; gå ikke ud fra, at den er begrænset til port 8080 eller riggens subnet",
+              "opretter blokeringsregler, og en blokering vinder over reglen ovenfor",
+              "start den ikke på netværket igen, før netværkets profil og firewallens regler for programmet er undersøgt og årsagen rettet",
+              "Slet ikke firewall-regler for at komme videre, før du ved, hvad de gør"),
+             ("Reglen tillader kun", "Uden MODELRIG_HOST", "skal ikke kunne nås", "tillad kun private netværk",
+              "eneste regel for programmet", "Fjern regler")),
+            ("en/download.html",
+             "every IPv4 network the machine is on, not just your home network",
+             "Do not open port 8080 in your router",
+             ("a permission, not a barrier",
+              "if Windows Firewall is on and blocks inbound connections",
+              "if no other rule gives the server or port 8080 wider access",
+              "not one particular home network"),
+             "another rule may",
+             ("do not grant access there",
+              "A yes creates a new permission beside the rule above; do not assume it is limited to port 8080 or to the rig's subnet",
+              "creates block rules, and a block wins over the rule above",
+              "do not start it on the network again until the network's profile and the firewall's rules for the program have been examined and the cause fixed",
+              "Do not delete firewall rules to get past it before you know what they do"),
+             ("The rule only allows", "Without MODELRIG_HOST", "should not be reachable", "allow private networks only",
+              "the only rule for the program", "Remove rules")),
+        )
+        for name, scope, router, limits, public, dialog, promises in cases:
+            page = files[name]
+            text_only = html.unescape(page)
+            for text in (scope, "HTTP", router, public, *dialog):
+                self.assertIn(text, text_only, f"{name}: {text}")
+            for text in promises:
+                self.assertNotIn(text, text_only, f"{name}: {text}")
+
+            # A line that names the server program is one of three, written
+            # exactly: a start, the pairing command, or the rule's -Program.
+            # A line that names the address or the port is one of three too.
+            # There are two starts. Each has its address and port set before
+            # it in the same block: the first loopback, the second and last
+            # the wildcard.
+            blocks = [html.unescape(block) for block in re.findall(r"<pre[^>]*>(.*?)</pre>", page, re.S)]
+            starts = []
+            for block in blocks:
+                lines = block.splitlines()
+                for number, line in enumerate(lines):
+                    if re.search(r"(?i)modelrig-server", line):
+                        self.assertIn(line, (server, server + " -pair", program), name)
+                    if re.search(r"(?i)modelrig_(host|port)", line):
+                        self.assertIn(line, (loopback, wildcard, port), name)
+                    if line == server:
+                        starts.append("\n".join(lines[:number]))
+            self.assertEqual(len(starts), 2, name)
+            for before, address in zip(starts, (loopback, wildcard)):
+                self.assertEqual(re.findall(r"^\$env:MODELRIG_HOST = .*$", before, re.M), [address], name)
+                self.assertEqual(re.findall(r"^\$env:MODELRIG_PORT = .*$", before, re.M), [port], name)
+            self.assertEqual(page.count("$env:MODELRIG_HOST"), 2, name)
+
+            # The rule is one command, written over several lines. A backtick
+            # continues a line only if nothing follows it. It is the page's
+            # only firewall command: nothing here removes, changes or lists
+            # rules.
+            written = next(block for block in blocks if block.startswith("New-NetFirewallRule"))
+            self.assertNotRegex(written, r"`[^\n]", name)
+            self.assertEqual(" ".join(written.replace("`\n", " ").split()), rule, name)
+            self.assertEqual(re.findall(r"(?i)[a-z]+-netfirewall[a-z]*", text_only), ["New-NetFirewallRule"], name)
+            self.assertNotRegex(text_only, r"(?i)netsh|advfirewall", name)
+
+            # Read in this order: the local start, what the wildcard covers,
+            # the rule, what the rule does not do, and only then the start on
+            # the network.
+            order = [text_only.index(loopback), text_only.index(scope), text_only.index("<pre>New-NetFirewallRule")]
+            order += [text_only.index(text) for text in limits]
+            order.append(text_only.index(wildcard))
+            self.assertEqual(order, sorted(order), name)
 
     def test_downloads_follow_the_reviewed_release_and_share_links_with_manifest(self):
         self.project["latest_release"]["version"] = "9.8.7"

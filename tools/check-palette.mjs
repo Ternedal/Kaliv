@@ -25,7 +25,7 @@ import { createRequire } from 'node:module';
 import { resolve, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const PAGES = ['index.html', 'brief.html', 'hub.html', 'proofs.html', 'architecture.html', 'progress.html', 'download.html', '404.html', 'offline.html'];
+const PAGES = ['index.html', 'brief.html', 'hub.html', 'proofs.html', 'architecture.html', 'progress.html', 'download.html', 'privacy.html', '404.html', 'offline.html'];
 const FOCUSABLE = 'a[href], button, summary, [tabindex="0"]';
 // Captured around an element. The widest ring is 3 px, drawn 5 px out.
 const RING_MARGIN = 12;
