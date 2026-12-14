@@ -21,7 +21,7 @@ Denne note siger kun, hvad der er gjort for at få kladden til at stå på main,
 
 Alt andet i kladden er båret uændret over: de øvrige tekster, de to Android-optagelser, de to nye partials, ændringen af sprogredirect og CSP, og kladdens egne tests.
 
-## Trin 3: hvad serveren lytter på (review 6327646250 og 6328180593)
+## Trin 3: hvad serveren lytter på (review 6327646250, 6328180593 og 6330240426)
 
 Kladden startede serveren med `MODELRIG_HOST = "0.0.0.0"` og skrev, at det gjorde den tilgængelig på "dit betroede lokalnet".
 
@@ -32,6 +32,13 @@ Kladden startede serveren med `MODELRIG_HOST = "0.0.0.0"` og skrev, at det gjord
 1. Den lokale start udelod `MODELRIG_HOST` og sagde, at serveren så kun lytter på 127.0.0.1. Det er standarden, men en værdi, der allerede står i PowerShell-vinduet, eller en konfigurationsfil vinder over standarden. Den lokale start sætter nu `$env:MODELRIG_HOST = "127.0.0.1"` selv.
 2. Teksten sagde, at firewall-reglen "kun tillader" adgang fra lokalnettet. Reglen er en tilladelse: den fjerner ingen anden regel, den forudsætter en aktiv firewall, der blokerer indgående forbindelser, og `LocalSubnet` er det subnet, riggen aktuelt er på, ikke ét bestemt hjemmenet. Teksten siger det nu, før starten på netværket.
 
+**Tredje review (på `6c79f151`):** ét sted sendte teksten stadig læseren videre til en bredere tilladelse. Punktet "Spørger Windows Firewall alligevel om adgang, så tillad kun private netværk" bad læseren svare ja i en dialog, hvis regel ikke har grænserne fra reglen ovenfor. Punktet siger nu det modsatte: giv ikke adgang i dialogen, stop serveren, og tjek netværkets profil og programmets regler med to kommandoer, der kun læser. Det siger også, at et nej ikke er en vej udenom: det opretter blokeringsregler, som vinder over reglen. Derfor ender punktet med at fjerne de regler, dialogen har oprettet, og rette årsagen, før serveren startes igen.
+
+Reviewets to bemærkninger uden for fundet er taget med:
+
+- Porten havde samme fejl som adressen i andet review: standarden er 8080, men en konfigurationsfil eller `MODELRIG_PORT` i vinduet vinder over den, og firewall-reglen gælder kun port 8080. Begge starter sætter nu `$env:MODELRIG_PORT = "8080"`.
+- Testen genkendte en serverstart på, at en kodeblok sluttede med programmets navn. En start med et argument eller en kommentar efter kunne slippe uden om. Nu tæller hver linje, der kører programmet, undtagen `-pair` og firewall-reglens `-Program`.
+
 | Påstand i teksten | Kilde | |
 |---|---|---|
 | Med `MODELRIG_HOST` sat til 127.0.0.1 lytter serveren kun på riggen selv; ellers gælder en værdi fra vinduet eller en konfigurationsfil | ModelRig v2.0.21, `backend/internal/config/config.go`, `Load`: standard (`ServerHost: "127.0.0.1"`), derefter filen i `MODELRIG_CONFIG`, derefter miljøet sidst | holder |
@@ -40,21 +47,35 @@ Kladden startede serveren med `MODELRIG_HOST = "0.0.0.0"` og skrev, at det gjord
 | Windows Firewall blokerer som standard indgående forbindelser, medmindre en regel tillader dem | Microsoft Learn, "Windows Firewall rules" | holder |
 | Reglen gælder kun, mens profilen er aktiv; `LocalSubnet` er maskiner på samme subnet som computeren | Microsoft Learn, `New-NetFirewallRule` (`-Profile`, eksempel 3) | holder |
 | Opret reglen før første start; uden en regel spørger Windows, og et nej opretter blokeringsregler, som vinder over tilladelser | Microsoft Learn, "Windows Firewall rules" | fulgt i rækkefølgen |
+| Porten skal sættes ved hver start; ellers gælder en værdi fra vinduet eller en konfigurationsfil | ModelRig v2.0.21, `config.go`, `Load`: standard (`ServerPort: 8080`), derefter filens port, derefter `MODELRIG_PORT` sidst | holder |
+| Reglen for TCP 8080 dækker det, serveren lytter på | v2.0.21, `backend/cmd/modelrig-server/main.go`: `httpServer.ListenAndServe()`; ingen UDP-lytter i `backend/` | holder |
+| Dialogen vises, når ingen aktiv regel tillader programmet | Microsoft Learn, "Windows Firewall rules": dialogen kommer, når der ikke er en aktiv program- eller administratordefineret tilladelse | holder |
+| Et nej, eller at lukke dialogen, opretter blokeringsregler, og en blokering vinder over reglen | samme side: nej eller annuller opretter blokeringsregler, typisk én for TCP og én for UDP; eksplicitte blokeringer går forud for tilladelser | holder |
+| Et ja opretter en ny tilladelse; gå ikke ud fra, at den er begrænset til port 8080 eller subnettet | Siden siger ikke, hvad et ja opretter, eller hvor bredt. Derfor står det som et forbehold og ikke som en påstand om reglens omfang | forbehold, ikke kilde |
+| Typisk står netværket ikke som privat, reglen blev ikke oprettet, eller programmet ligger et andet sted | Udledt af reglen selv: den gælder kun profilen Private og kun programmet på den fulde sti | udledt |
+| `Get-NetConnectionProfile` viser, om netværket står som Private eller Public | Microsoft Learn, `Get-NetConnectionProfile` (`NetworkCategory`) | efter dokumentationen |
+| `Get-NetFirewallApplicationFilter \| Where-Object AppPath … \| Get-NetFirewallRule` viser programmets regler | Microsoft Learn: `Get-NetFirewallApplicationFilter` giver uden parametre alle programfiltre, som kan filtreres med `Where-Object`; `AppPath` er egenskaben i klassen `MSFT_NetApplicationFilter`; `Get-NetFirewallRule` tager filtrene fra pipelinen | efter dokumentationen |
+| Regler, dialogen har oprettet, skal fjernes, før serveren startes igen | "Windows Firewall rules": regler skal slettes, før dialogen kan komme igen | fulgt |
+
+Tjekket bruger `Where-Object` og ikke `-Program "*modelrig-server*"`: dokumentationen for `-Program` siger fuld sti og ingen jokertegn. Jokertegnet skal med, fordi en regel fra dialogen kan gælde et program, der ligger et andet sted end `C:\Kaliv`.
+
+Samme side siger, at en bruger, der ikke er lokal administrator, får blokeringsregler, uanset hvad der svares. Vejledningen nævner det ikke særskilt; oprydningen i punktet dækker det.
 
 Vejledningen binder ikke serveren til riggens egen LAN-adresse. Det ville være snævrere, men så når hverken `-pair` i et nyt vindue eller `http://localhost:8080` serveren, medmindre adressen også sættes dér, og det er en fælde i en førstegangsvejledning. Andet review var enigt.
 
 `test_first_run_guide_says_what_listening_on_the_network_exposes` holder afsnittet på dansk og engelsk:
 
-- hver serverstart sætter `MODELRIG_HOST` selv, før programmet startes; den første er 127.0.0.1, den anden og sidste 0.0.0.0;
-- hele firewall-kommandoen står som én kommando;
+- hver linje, der starter serveren, kører programmet uden argumenter, og `MODELRIG_HOST` og `MODELRIG_PORT` er sat før den; den første er 127.0.0.1, den anden og sidste 0.0.0.0, begge på port 8080;
+- hele firewall-kommandoen står som én kommando, og det samme gør tjekket af profil og regler;
+- punktet om dialogen siger "giv ikke adgang dér", har forbeholdet om et ja, følgen af et nej, målet (kun reglen fra vejledningen) og oprydningen; sætningen fra den reviewede head, "tillad kun private netværk", er der ikke;
 - rækkefølgen er lokal start, hvad `0.0.0.0` dækker, reglen, hvad reglen ikke gør, og først så starten på netværket;
 - de fire forbehold om reglen og forbeholdet om offentlige netværk er der, og de tre formuleringer fra de reviewede heads, der lovede for meget, er der ikke.
 
-30 måder at svække afsnittet på fanges alle. Mod `159eb945` fejler testen.
+62 måder at svække afsnittet på fanges alle. Mod `159eb945` og mod `6c79f151` fejler testen.
 
 En test kan holde bestemte sætninger fast. Den kan ikke afgøre, om en ny formulering lover for meget; det er stadig en læsers arbejde.
 
-Firewall-kommandoen er skrevet efter Microsofts dokumentation. Den er ikke kørt på en Windows-maskine.
+Firewall-kommandoerne (reglen, tjekket og fjernelsen) er skrevet efter Microsofts dokumentation. De er ikke kørt på en Windows-maskine, og dialogen er ikke set på Windows 11: hvad den spørger om, og hvilke regler et ja opretter, er ikke prøvet.
 
 ## Tjekket igen mod ModelRig v2.0.21
 

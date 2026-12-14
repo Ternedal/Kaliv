@@ -301,13 +301,19 @@ class BuildTests(unittest.TestCase):
     def test_first_run_guide_says_what_listening_on_the_network_exposes(self):
         # MODELRIG_HOST=0.0.0.0 binds every IPv4 interface, not only the home
         # network, and the backend is plain HTTP. The guide has to say so. It
-        # must not leave the address to a default: the variable stays set in a
-        # PowerShell window, and a configuration file can set it too. And it
-        # must not present the firewall rule as more than it is: a permission
-        # that leaves every other rule standing.
+        # must not leave the address or the port to a default: a variable stays
+        # set in a PowerShell window, and a configuration file can set both.
+        # And it must not present the firewall rule as more than it is, or send
+        # the reader on to grant another permission in the firewall's dialog:
+        # there the guide says to check the profile and the program's rules.
         files = {name: data.decode() for name, data in build(self.root)["files"].items() if name.endswith("download.html")}
+        server = ".\\modelrig-server-windows-x64.exe"
         rule = ('New-NetFirewallRule -DisplayName "Kaliv ModelRig LAN" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8080 '
                 '-Program "C:\\Kaliv\\modelrig-server-windows-x64.exe" -RemoteAddress LocalSubnet -Profile Private')
+        check = ('Get-NetConnectionProfile | Format-Table Name, NetworkCategory '
+                 'Get-NetFirewallApplicationFilter | Where-Object AppPath -like "*modelrig-server*" | Get-NetFirewallRule | '
+                 'Format-Table DisplayName, Direction, Action, Profile, Enabled')
+        port = '$env:MODELRIG_PORT = "8080"'
         loopback = '$env:MODELRIG_HOST = "127.0.0.1"'
         wildcard = '$env:MODELRIG_HOST = "0.0.0.0"'
         cases = (
@@ -319,7 +325,12 @@ class BuildTests(unittest.TestCase):
               "hvis ingen anden regel giver serveren eller port 8080 bredere adgang",
               "ikke ét bestemt hjemmenet"),
              "en anden regel kan gøre det",
-             ("Reglen tillader kun", "Uden MODELRIG_HOST", "skal ikke kunne nås")),
+             ("så giv ikke adgang dér",
+              "Et ja opretter en ny tilladelse ved siden af reglen ovenfor; gå ikke ud fra, at den er begrænset til port 8080 eller riggens subnet",
+              "opretter blokeringsregler, og en blokering vinder over reglen ovenfor",
+              "Kaliv ModelRig LAN skal være den eneste regel for programmet",
+              "Fjern regler, dialogen har oprettet"),
+             ("Reglen tillader kun", "Uden MODELRIG_HOST", "skal ikke kunne nås", "tillad kun private netværk")),
             ("en/download.html",
              "every IPv4 network the machine is on, not just your home network",
              "Do not open port 8080 in your router",
@@ -328,42 +339,55 @@ class BuildTests(unittest.TestCase):
               "if no other rule gives the server or port 8080 wider access",
               "not one particular home network"),
              "another rule may",
-             ("The rule only allows", "Without MODELRIG_HOST", "should not be reachable")),
+             ("do not grant access there",
+              "A yes creates a new permission beside the rule above; do not assume it is limited to port 8080 or to the rig's subnet",
+              "creates block rules, and a block wins over the rule above",
+              "Kaliv ModelRig LAN has to be the only rule for the program",
+              "Remove rules the dialog has created"),
+             ("The rule only allows", "Without MODELRIG_HOST", "should not be reachable", "allow private networks only")),
         )
-        for name, scope, router, limits, public, promises in cases:
+        for name, scope, router, limits, public, dialog, promises in cases:
             page = files[name]
-            for text in (scope, "HTTP", router, public):
-                self.assertIn(text, page, f"{name}: {text}")
+            text_only = html.unescape(page)
+            for text in (scope, "HTTP", router, public, *dialog):
+                self.assertIn(text, text_only, f"{name}: {text}")
             for text in promises:
-                self.assertNotIn(text, page, f"{name}: {text}")
+                self.assertNotIn(text, text_only, f"{name}: {text}")
 
-            # Every start of the server names its address. The first one is
-            # loopback; the second, and last, is the wildcard.
-            starts = [html.unescape(block) for block in re.findall(r"<pre>(.*?)</pre>", page, re.S)
-                      if block.rstrip().endswith("modelrig-server-windows-x64.exe")]
-            self.assertEqual(len(starts), 2, name)
-            self.assertIn(loopback, starts[0], name)
-            self.assertNotIn("0.0.0.0", starts[0], name)
-            self.assertIn(wildcard, starts[1], name)
-            for block in starts:
-                self.assertEqual(block.count("$env:MODELRIG_HOST"), 1, name)
-                self.assertLess(block.index("$env:MODELRIG_HOST"), block.index(".\\modelrig-server-windows-x64.exe"), name)
-            self.assertEqual(page.count(loopback), 1, name)
-            self.assertEqual(page.count(wildcard), 1, name)
+            # Every line that runs the server, whatever follows it on the line,
+            # is a start unless it is the pairing command. There are two. Each
+            # runs the bare program and names its address and port first: the
+            # first loopback, the second and last the wildcard.
+            blocks = [html.unescape(block) for block in re.findall(r"<pre>(.*?)</pre>", page, re.S)]
+            starts = []
+            for block in blocks:
+                lines = block.splitlines()
+                for number, line in enumerate(lines):
+                    if "modelrig-server-windows-x64.exe" in line and "-Program" not in line and "-pair" not in line:
+                        starts.append((line, "\n".join(lines[:number])))
+            self.assertEqual([line for line, _ in starts], [server, server], name)
+            for (_, before), address in zip(starts, (loopback, wildcard)):
+                self.assertEqual(re.findall(r"^\$env:MODELRIG_HOST = .*$", before, re.M), [address], name)
+                self.assertEqual(re.findall(r"^\$env:MODELRIG_PORT = .*$", before, re.M), [port], name)
+            self.assertEqual(page.count("$env:MODELRIG_HOST"), 2, name)
 
-            # The rule is one command, written over several lines. A backtick
-            # continues a line only if nothing follows it.
-            written = page[page.index("<pre>New-NetFirewallRule") + 5:]
-            written = html.unescape(written[:written.index("</pre>")])
+            # The rule and the check are each one command, written over
+            # several lines. A backtick continues a line only if nothing
+            # follows it.
+            written = next(block for block in blocks if block.startswith("New-NetFirewallRule"))
             self.assertNotRegex(written, r"`[^\n]", name)
             self.assertEqual(" ".join(written.replace("`\n", " ").split()), rule, name)
+            checks = [block for block in blocks if block.startswith("Get-NetConnectionProfile")]
+            self.assertEqual([" ".join(block.split()) for block in checks], [check], name)
+            self.assertIn('Remove-NetFirewallRule -DisplayName "<DisplayName>"', blocks, name)
+            self.assertLess(text_only.index("<pre>Get-NetConnectionProfile"), text_only.index("<pre>Remove-NetFirewallRule"), name)
 
             # Read in this order: the local start, what the wildcard covers,
             # the rule, what the rule does not do, and only then the start on
             # the network.
-            order = [page.index(loopback), page.index(scope), page.index("<pre>New-NetFirewallRule")]
-            order += [page.index(text) for text in limits]
-            order.append(page.index(wildcard))
+            order = [text_only.index(loopback), text_only.index(scope), text_only.index("<pre>New-NetFirewallRule")]
+            order += [text_only.index(text) for text in limits]
+            order.append(text_only.index(wildcard))
             self.assertEqual(order, sorted(order), name)
 
     def test_downloads_follow_the_reviewed_release_and_share_links_with_manifest(self):

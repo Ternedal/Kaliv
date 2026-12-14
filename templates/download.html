@@ -96,9 +96,10 @@ ollama pull nomic-embed-text</pre>
 <pre>Set-Location C:\Kaliv
 $env:MODELRIG_GEN_MODEL = "qwen3:8b"
 .\modelrig-worker-windows-x64.exe</pre>
-<p data-en="Start the server in the second window. With MODELRIG_HOST set to 127.0.0.1 it listens on the rig itself only, so only programs on the same machine can reach it. That is enough if you only use the Windows client there. Set the value even though it is the default; otherwise a value already present in the window or in a configuration file applies:">Start serveren i det andet vindue. Med MODELRIG_HOST sat til 127.0.0.1 lytter den kun på riggen selv, så kun programmer på samme maskine kan nå den. Det er nok, hvis du kun bruger Windows-klienten dér. Sæt værdien, også selv om den er standard; ellers gælder en værdi, der allerede står i vinduet eller i en konfigurationsfil:</p>
+<p data-en="Start the server in the second window. With MODELRIG_HOST set to 127.0.0.1 it listens on the rig itself only, so only programs on the same machine can reach it. That is enough if you only use the Windows client there. Set the address and the port even though they are the defaults; otherwise values already present in the window or in a configuration file apply:">Start serveren i det andet vindue. Med MODELRIG_HOST sat til 127.0.0.1 lytter den kun på riggen selv, så kun programmer på samme maskine kan nå den. Det er nok, hvis du kun bruger Windows-klienten dér. Sæt adresse og port, også selv om de er standard; ellers gælder værdier, der allerede står i vinduet eller i en konfigurationsfil:</p>
 <pre>Set-Location C:\Kaliv
 $env:MODELRIG_HOST = "127.0.0.1"
+$env:MODELRIG_PORT = "8080"
 .\modelrig-server-windows-x64.exe</pre>
 <p data-en="For a phone or another computer to reach the rig, the server has to listen on the network. 0.0.0.0 means every IPv4 network the machine is on, not just your home network: a public Wi-Fi or a VPN too, if the rig is connected to one. The connection is HTTP without encryption.">Skal en telefon eller en anden computer kunne nå riggen, skal serveren lytte på netværket. 0.0.0.0 betyder alle maskinens IPv4-netværk, ikke kun dit hjemmenet: også et offentligt Wi-Fi eller et VPN, hvis riggen er på det. Forbindelsen er HTTP uden kryptering.</p>
 <p data-en="So open only what is needed before you start the server on the network. Run this once in PowerShell as administrator. The rule allows TCP 8080 to the server from machines on the same subnet as the rig, while Windows treats the network as private:">Åbn derfor kun for det nødvendige, før du starter serveren på netværket. Kør dette én gang i PowerShell som administrator. Reglen tillader TCP 8080 til serveren fra maskiner på samme subnet som riggen, når Windows har netværket som privat:</p>
@@ -110,10 +111,19 @@ $env:MODELRIG_HOST = "127.0.0.1"
 <p data-en="Then start the server:">Start så serveren:</p>
 <pre>Set-Location C:\Kaliv
 $env:MODELRIG_HOST = "0.0.0.0"
+$env:MODELRIG_PORT = "8080"
 .\modelrig-server-windows-x64.exe</pre>
 <ul>
 <li data-en="Your home network has to be set as a private network in Windows; otherwise the rule does not apply there. On a network set as public this rule does not open the server, but another rule may.">Dit hjemmenet skal stå som privat netværk i Windows; ellers gælder reglen ikke dér. På et netværk, der står som offentligt, åbner denne regel ikke for serveren, men en anden regel kan gøre det.</li>
-<li data-en="If Windows Firewall still asks for access, allow private networks only.">Spørger Windows Firewall alligevel om adgang, så tillad kun private netværk.</li>
+<li><p data-en="If Windows Firewall still shows a dialog about access, do not grant access there. The dialog appears when no active rule allows the program; typically the network is not set as private, the rule was not created, or the program is somewhere other than C:\Kaliv. A yes creates a new permission beside the rule above; do not assume it is limited to port 8080 or to the rig's subnet. A no, or closing the dialog, creates block rules, and a block wins over the rule above. Stop the server with Ctrl+C, and check the network's profile and the program's rules in PowerShell as administrator:">Viser Windows Firewall alligevel en dialog om adgang, så giv ikke adgang dér. Dialogen vises, når ingen aktiv regel tillader programmet; typisk står netværket ikke som privat, reglen blev ikke oprettet, eller programmet ligger et andet sted end C:\Kaliv. Et ja opretter en ny tilladelse ved siden af reglen ovenfor; gå ikke ud fra, at den er begrænset til port 8080 eller riggens subnet. Et nej, eller at lukke dialogen, opretter blokeringsregler, og en blokering vinder over reglen ovenfor. Stop serveren med Ctrl+C, og tjek netværkets profil og programmets regler i PowerShell som administrator:</p>
+<pre>Get-NetConnectionProfile | Format-Table Name, NetworkCategory
+Get-NetFirewallApplicationFilter |
+  Where-Object AppPath -like "*modelrig-server*" |
+  Get-NetFirewallRule |
+  Format-Table DisplayName, Direction, Action, Profile, Enabled</pre>
+<p data-en="The home network has to show as Private, and Kaliv ModelRig LAN has to be the only rule for the program. Remove rules the dialog has created, using the name from the list:">Hjemmenettet skal stå som Private, og Kaliv ModelRig LAN skal være den eneste regel for programmet. Fjern regler, dialogen har oprettet, med navnet fra listen:</p>
+<pre>Remove-NetFirewallRule -DisplayName "&lt;DisplayName&gt;"</pre>
+<p data-en="Then fix the cause, and start the server again.">Ret så årsagen, og start serveren igen.</p></li>
 <li data-en="Do not open port 8080 in your router, and do not make the server reachable from the internet. Access from outside the home needs a separate, secured setup.">Åbn ikke port 8080 i routeren, og gør ikke serveren tilgængelig fra internettet. Adgang uden for hjemmet kræver en særskilt, sikret opsætning.</li>
 </ul>
 </li>
