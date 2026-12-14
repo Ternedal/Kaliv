@@ -300,33 +300,71 @@ class BuildTests(unittest.TestCase):
 
     def test_first_run_guide_says_what_listening_on_the_network_exposes(self):
         # MODELRIG_HOST=0.0.0.0 binds every IPv4 interface, not only the home
-        # network, and the backend is plain HTTP. The guide has to say so, show
-        # the loopback default first, and limit access before the server is
-        # started on the network.
+        # network, and the backend is plain HTTP. The guide has to say so. It
+        # must not leave the address to a default: the variable stays set in a
+        # PowerShell window, and a configuration file can set it too. And it
+        # must not present the firewall rule as more than it is: a permission
+        # that leaves every other rule standing.
         files = {name: data.decode() for name, data in build(self.root)["files"].items() if name.endswith("download.html")}
         rule = ('New-NetFirewallRule -DisplayName "Kaliv ModelRig LAN" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8080 '
                 '-Program "C:\\Kaliv\\modelrig-server-windows-x64.exe" -RemoteAddress LocalSubnet -Profile Private')
+        loopback = '$env:MODELRIG_HOST = "127.0.0.1"'
         wildcard = '$env:MODELRIG_HOST = "0.0.0.0"'
-        for name, scope, router in (
-            ("download.html", "alle maskinens IPv4-netværk, ikke kun dit hjemmenet", "Åbn ikke port 8080 i routeren"),
-            ("en/download.html", "every IPv4 network the machine is on, not just your home network", "Do not open port 8080 in your router"),
-        ):
+        cases = (
+            ("download.html",
+             "alle maskinens IPv4-netværk, ikke kun dit hjemmenet",
+             "Åbn ikke port 8080 i routeren",
+             ("en tilladelse, ikke en spærring",
+              "hvis Windows Firewall er slået til og blokerer indgående forbindelser",
+              "hvis ingen anden regel giver serveren eller port 8080 bredere adgang",
+              "ikke ét bestemt hjemmenet"),
+             "en anden regel kan gøre det",
+             ("Reglen tillader kun", "Uden MODELRIG_HOST", "skal ikke kunne nås")),
+            ("en/download.html",
+             "every IPv4 network the machine is on, not just your home network",
+             "Do not open port 8080 in your router",
+             ("a permission, not a barrier",
+              "if Windows Firewall is on and blocks inbound connections",
+              "if no other rule gives the server or port 8080 wider access",
+              "not one particular home network"),
+             "another rule may",
+             ("The rule only allows", "Without MODELRIG_HOST", "should not be reachable")),
+        )
+        for name, scope, router, limits, public, promises in cases:
             page = files[name]
-            for text in ("127.0.0.1", scope, "HTTP", router):
+            for text in (scope, "HTTP", router, public):
                 self.assertIn(text, page, f"{name}: {text}")
+            for text in promises:
+                self.assertNotIn(text, page, f"{name}: {text}")
+
+            # Every start of the server names its address. The first one is
+            # loopback; the second, and last, is the wildcard.
+            starts = [html.unescape(block) for block in re.findall(r"<pre>(.*?)</pre>", page, re.S)
+                      if block.rstrip().endswith("modelrig-server-windows-x64.exe")]
+            self.assertEqual(len(starts), 2, name)
+            self.assertIn(loopback, starts[0], name)
+            self.assertNotIn("0.0.0.0", starts[0], name)
+            self.assertIn(wildcard, starts[1], name)
+            for block in starts:
+                self.assertEqual(block.count("$env:MODELRIG_HOST"), 1, name)
+                self.assertLess(block.index("$env:MODELRIG_HOST"), block.index(".\\modelrig-server-windows-x64.exe"), name)
+            self.assertEqual(page.count(loopback), 1, name)
+            self.assertEqual(page.count(wildcard), 1, name)
+
             # The rule is one command, written over several lines. A backtick
             # continues a line only if nothing follows it.
             written = page[page.index("<pre>New-NetFirewallRule") + 5:]
             written = html.unescape(written[:written.index("</pre>")])
             self.assertNotRegex(written, r"`[^\n]", name)
             self.assertEqual(" ".join(written.replace("`\n", " ").split()), rule, name)
-            self.assertEqual(page.count(wildcard), 1, name)
-            self.assertLess(page.index("127.0.0.1"), page.index(wildcard), name)
-            self.assertLess(page.index(scope), page.index(wildcard), name)
-            self.assertLess(page.index("New-NetFirewallRule"), page.index(wildcard), name)
-            local_only = page[page.index("127.0.0.1"):page.index(scope)]
-            self.assertIn("modelrig-server-windows-x64.exe</pre>", local_only, name)
-            self.assertNotIn("MODELRIG_HOST =", local_only, name)
+
+            # Read in this order: the local start, what the wildcard covers,
+            # the rule, what the rule does not do, and only then the start on
+            # the network.
+            order = [page.index(loopback), page.index(scope), page.index("<pre>New-NetFirewallRule")]
+            order += [page.index(text) for text in limits]
+            order.append(page.index(wildcard))
+            self.assertEqual(order, sorted(order), name)
 
     def test_downloads_follow_the_reviewed_release_and_share_links_with_manifest(self):
         self.project["latest_release"]["version"] = "9.8.7"

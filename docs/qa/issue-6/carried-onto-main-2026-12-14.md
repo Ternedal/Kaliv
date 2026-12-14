@@ -16,26 +16,43 @@ Denne note siger kun, hvad der er gjort for at få kladden til at stå på main,
 | `templates/sitemap.xml`, to nye linjer | `lastmod` fra `updated` | `lastmod` fra `modified` | Som de 14 andre. |
 | `templates/index.html`, `templates/progress.html` | `theme-color` `#080c12`; `dateModified` fra `updated` | mains værdier; kladdens nye beskrivelser | Konflikt; begge sider af den er bevaret. |
 | `templates/404.html`, `templates/offline.html` | ankh som dekorativt billede uden alt-tekst | kladdens valg | Konflikt med en alt-tekst, #24 rettede; kladdens løsning er den mest gennemtænkte. |
-| `templates/download.html`, trin 3 i første start | én serverstart med `MODELRIG_HOST = "0.0.0.0"`, beskrevet som "tilgængelig på dit betroede lokalnet" | lokal start (127.0.0.1) først; derefter start på netværket med forklaring af `0.0.0.0`, en firewall-regel og tre forbehold | Review 6327646250; se afsnittet nedenfor. |
+| `templates/download.html`, trin 3 i første start | én serverstart med `MODELRIG_HOST = "0.0.0.0"`, beskrevet som "tilgængelig på dit betroede lokalnet" | lokal start først, med `MODELRIG_HOST = "127.0.0.1"` sat udtrykkeligt; derefter start på netværket med forklaring af `0.0.0.0`, en firewall-regel, hvad reglen ikke gør, og tre punkter | Review 6327646250 og 6328180593; se afsnittet nedenfor. |
 | Tests og tjek | 23 tests | 40 tests; privatlivssiden er med i de to datotests' lister og i `tools/check-palette.mjs`; en ny test holder trin 3 | main har fået flere tests siden. |
 
 Alt andet i kladden er båret uændret over: de øvrige tekster, de to Android-optagelser, de to nye partials, ændringen af sprogredirect og CSP, og kladdens egne tests.
 
-## Trin 3: hvad serveren lytter på (review 6327646250)
+## Trin 3: hvad serveren lytter på (review 6327646250 og 6328180593)
 
-Kladden startede serveren med `MODELRIG_HOST = "0.0.0.0"` og skrev, at det gjorde den tilgængelig på "dit betroede lokalnet". Reviewet på `8be17e97` fandt, at `0.0.0.0` binder alle IPv4-interfaces, ikke kun lokalnettet, og at backend'en er ren HTTP. Rigtigt set, og kilden siger det selv:
+Kladden startede serveren med `MODELRIG_HOST = "0.0.0.0"` og skrev, at det gjorde den tilgængelig på "dit betroede lokalnet".
 
-| Påstand i den nye tekst | Kilde | |
+**Første review (på `8be17e97`):** `0.0.0.0` binder alle IPv4-interfaces, ikke kun lokalnettet, og backend'en er ren HTTP. Trin 3 fik to starter, en lokal og en på netværket, og en firewall-regel før den anden.
+
+**Andet review (på `159eb945`):** to steder lovede den nye tekst stadig mere, end kommandoerne holder.
+
+1. Den lokale start udelod `MODELRIG_HOST` og sagde, at serveren så kun lytter på 127.0.0.1. Det er standarden, men en værdi, der allerede står i PowerShell-vinduet, eller en konfigurationsfil vinder over standarden. Den lokale start sætter nu `$env:MODELRIG_HOST = "127.0.0.1"` selv.
+2. Teksten sagde, at firewall-reglen "kun tillader" adgang fra lokalnettet. Reglen er en tilladelse: den fjerner ingen anden regel, den forudsætter en aktiv firewall, der blokerer indgående forbindelser, og `LocalSubnet` er det subnet, riggen aktuelt er på, ikke ét bestemt hjemmenet. Teksten siger det nu, før starten på netværket.
+
+| Påstand i teksten | Kilde | |
 |---|---|---|
-| Uden `MODELRIG_HOST` lytter serveren kun på 127.0.0.1 | ModelRig v2.0.21, `backend/internal/config/config.go`: `ServerHost: "127.0.0.1"`; serveren advarer selv ved start (`main.go`) | holder |
+| Med `MODELRIG_HOST` sat til 127.0.0.1 lytter serveren kun på riggen selv; ellers gælder en værdi fra vinduet eller en konfigurationsfil | ModelRig v2.0.21, `backend/internal/config/config.go`, `Load`: standard (`ServerHost: "127.0.0.1"`), derefter filen i `MODELRIG_CONFIG`, derefter miljøet sidst | holder |
 | `-pair` og `http://localhost:8080` virker i begge opsætninger | `main.go`, `pairServerBaseURL`: en wildcard-binding nås over loopback | holder |
 | Undgå at gøre den ukrypterede backend tilgængelig fra internettet | `deploy/README.md`, "Remote access" | holder |
-| Windows Firewall blokerer indgående trafik, medmindre en regel tillader den; en regel kan begrænses til programmet, TCP-porten, `LocalSubnet` og profilen `Private` | Microsoft Learn: "Windows Firewall rules" og `New-NetFirewallRule` | parametrene findes |
-| Opret reglen før første start; uden en regel spørger Windows, og et nej opretter blokeringsregler, som vinder over tilladelser | Microsoft Learn: "Windows Firewall rules" | fulgt i rækkefølgen |
+| Windows Firewall blokerer som standard indgående forbindelser, medmindre en regel tillader dem | Microsoft Learn, "Windows Firewall rules" | holder |
+| Reglen gælder kun, mens profilen er aktiv; `LocalSubnet` er maskiner på samme subnet som computeren | Microsoft Learn, `New-NetFirewallRule` (`-Profile`, eksempel 3) | holder |
+| Opret reglen før første start; uden en regel spørger Windows, og et nej opretter blokeringsregler, som vinder over tilladelser | Microsoft Learn, "Windows Firewall rules" | fulgt i rækkefølgen |
 
-Vejledningen binder ikke serveren til riggens egen LAN-adresse. Det ville være snævrere, men så når hverken `-pair` i et nyt vindue eller `http://localhost:8080` serveren, medmindre adressen også sættes dér, og det er en fælde i en førstegangsvejledning.
+Vejledningen binder ikke serveren til riggens egen LAN-adresse. Det ville være snævrere, men så når hverken `-pair` i et nyt vindue eller `http://localhost:8080` serveren, medmindre adressen også sættes dér, og det er en fælde i en førstegangsvejledning. Andet review var enigt.
 
-`test_first_run_guide_says_what_listening_on_the_network_exposes` holder afsnittet på dansk og engelsk: den lokale start står først og sætter ikke `MODELRIG_HOST`; forklaringen og hele firewall-kommandoen står før starten på netværket; advarslen om routeren er der. 14 måder at svække afsnittet på fanges alle. Mod `8be17e97` fejler testen.
+`test_first_run_guide_says_what_listening_on_the_network_exposes` holder afsnittet på dansk og engelsk:
+
+- hver serverstart sætter `MODELRIG_HOST` selv, før programmet startes; den første er 127.0.0.1, den anden og sidste 0.0.0.0;
+- hele firewall-kommandoen står som én kommando;
+- rækkefølgen er lokal start, hvad `0.0.0.0` dækker, reglen, hvad reglen ikke gør, og først så starten på netværket;
+- de fire forbehold om reglen og forbeholdet om offentlige netværk er der, og de tre formuleringer fra de reviewede heads, der lovede for meget, er der ikke.
+
+30 måder at svække afsnittet på fanges alle. Mod `159eb945` fejler testen.
+
+En test kan holde bestemte sætninger fast. Den kan ikke afgøre, om en ny formulering lover for meget; det er stadig en læsers arbejde.
 
 Firewall-kommandoen er skrevet efter Microsofts dokumentation. Den er ikke kørt på en Windows-maskine.
 
