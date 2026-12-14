@@ -138,7 +138,7 @@
   </url>
   <url>
     <loc>https://kaliv.dk/privacy.html</loc>
-    <lastmod>{{ updated }}</lastmod>
+    <lastmod>{{ modified }}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="da" href="https://kaliv.dk/privacy.html" />
@@ -147,7 +147,7 @@
   </url>
   <url>
     <loc>https://kaliv.dk/en/privacy.html</loc>
-    <lastmod>{{ updated }}</lastmod>
+    <lastmod>{{ modified }}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="da" href="https://kaliv.dk/privacy.html" />

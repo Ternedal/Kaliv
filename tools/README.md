@@ -109,7 +109,7 @@ script kører, kan den ikke se.
 om påstandene gælder på den byggede side. Siden står på den mørke bund,
 primærknappen er guld, intet på skærmen er tegnet med printblækket, og i print
 er al tekst blækket uden baggrund. Den køres af `tools/check-site.mjs` på alle
-ni sider og kan køres alene med `node tools/check-palette.mjs`, når `_site/` er
+ti sider og kan køres alene med `node tools/check-palette.mjs`, når `_site/` er
 bygget.
 
 Fokusringen kan en beregnet stil ikke svare for: `outline` kan være ubrudt, tre
@@ -120,7 +120,7 @@ båndet omkring elementet, regnet ud fra dets boks, `outline-offset` og
 `outline-width`. Mindst 60 % af de pixels skal have ændret sig med mindst 3:1
 mod det, der stod der uden fokus. Der tælles og måles på de samme pixels, så en
 ændring et andet sted omkring elementet ikke kan stå i stedet for en ring. På
-de ni sider er det 123 elementer; laveste andel er 88 %.
+de ti sider er det 170 elementer; laveste andel er 88 %.
 
 Værdierne er en afskrift. Ændrer ModelRig en værdi, opdager testen det ikke.
 Når tokenfilens genererede CSS ligger på ModelRigs `main`, hentes den ind

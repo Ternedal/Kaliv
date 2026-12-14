@@ -76,8 +76,8 @@ class BuildTests(unittest.TestCase):
             self.assertIn(text, files[name], name)
 
         self.assertEqual(manifest["modified"], "2030-12-25")
-        self.assertEqual(files["sitemap.xml"].count("<lastmod>2030-12-25</lastmod>"), 14)
-        self.assertEqual(files["sitemap.xml"].count("<lastmod>"), 14)
+        self.assertEqual(files["sitemap.xml"].count("<lastmod>2030-12-25</lastmod>"), 16)
+        self.assertEqual(files["sitemap.xml"].count("<lastmod>"), 16)
         dated = {}
         for name in (name for name in files if name.endswith(".html")):
             for node in elements(Document(files[name]).root):
@@ -85,7 +85,7 @@ class BuildTests(unittest.TestCase):
                     data = json.loads("".join(node.children))
                     if "dateModified" in data:
                         dated[name] = data["dateModified"]
-        pages = ("architecture", "brief", "download", "hub", "index", "progress", "proofs")
+        pages = ("architecture", "brief", "download", "hub", "index", "privacy", "progress", "proofs")
         self.assertEqual(set(dated), {prefix + page + ".html" for page in pages for prefix in ("", "en/")})
         self.assertEqual(set(dated.values()), {"2030-12-25"})
 
