@@ -11,8 +11,8 @@
   "thesis": "Kaliv is one personal AI across Windows, Android, KalivHub and Quest; ModelRig is the local-first, model-agnostic infrastructure that keeps identity, memory, perception and action under explicit control.",
   "release_status": "Not yet qualified for V1; {{ stats.public_open_en | lower }}",
   "latest_release": {
-    "version": "2.0.20",
-    "published": "2026-11-14",
+    "version": "2.0.21",
+    "published": "2026-12-13",
     "url": "https://github.com/Ternedal/ModelRig/releases/latest",
     "tag_url": "https://github.com/Ternedal/ModelRig/releases/tag/v{{ latest_release.version }}"
   },
