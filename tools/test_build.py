@@ -303,16 +303,15 @@ class BuildTests(unittest.TestCase):
         # network, and the backend is plain HTTP. The guide has to say so. It
         # must not leave the address or the port to a default: a variable stays
         # set in a PowerShell window, and a configuration file can set both.
-        # And it must not present the firewall rule as more than it is, or send
-        # the reader on to grant another permission in the firewall's dialog:
-        # there the guide says to check the profile and the program's rules.
+        # And it must not present the firewall rule as more than it is, send
+        # the reader on to grant another permission in the firewall's dialog,
+        # or hand out a recipe for removing firewall rules: at the dialog the
+        # guide says stop, and have the configuration examined first.
         files = {name: data.decode() for name, data in build(self.root)["files"].items() if name.endswith("download.html")}
         server = ".\\modelrig-server-windows-x64.exe"
         rule = ('New-NetFirewallRule -DisplayName "Kaliv ModelRig LAN" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8080 '
                 '-Program "C:\\Kaliv\\modelrig-server-windows-x64.exe" -RemoteAddress LocalSubnet -Profile Private')
-        check = ('Get-NetConnectionProfile | Format-Table Name, NetworkCategory '
-                 'Get-NetFirewallApplicationFilter | Where-Object AppPath -like "*modelrig-server*" | Get-NetFirewallRule | '
-                 'Format-Table DisplayName, Direction, Action, Profile, Enabled')
+        program = '  -Program "C:\\Kaliv\\modelrig-server-windows-x64.exe" `'
         port = '$env:MODELRIG_PORT = "8080"'
         loopback = '$env:MODELRIG_HOST = "127.0.0.1"'
         wildcard = '$env:MODELRIG_HOST = "0.0.0.0"'
@@ -328,9 +327,10 @@ class BuildTests(unittest.TestCase):
              ("så giv ikke adgang dér",
               "Et ja opretter en ny tilladelse ved siden af reglen ovenfor; gå ikke ud fra, at den er begrænset til port 8080 eller riggens subnet",
               "opretter blokeringsregler, og en blokering vinder over reglen ovenfor",
-              "Kaliv ModelRig LAN skal være den eneste regel for programmet",
-              "Fjern regler, dialogen har oprettet"),
-             ("Reglen tillader kun", "Uden MODELRIG_HOST", "skal ikke kunne nås", "tillad kun private netværk")),
+              "start den ikke på netværket igen, før netværkets profil og firewallens regler for programmet er undersøgt og årsagen rettet",
+              "Slet ikke firewall-regler for at komme videre, før du ved, hvad de gør"),
+             ("Reglen tillader kun", "Uden MODELRIG_HOST", "skal ikke kunne nås", "tillad kun private netværk",
+              "eneste regel for programmet", "Fjern regler")),
             ("en/download.html",
              "every IPv4 network the machine is on, not just your home network",
              "Do not open port 8080 in your router",
@@ -342,9 +342,10 @@ class BuildTests(unittest.TestCase):
              ("do not grant access there",
               "A yes creates a new permission beside the rule above; do not assume it is limited to port 8080 or to the rig's subnet",
               "creates block rules, and a block wins over the rule above",
-              "Kaliv ModelRig LAN has to be the only rule for the program",
-              "Remove rules the dialog has created"),
-             ("The rule only allows", "Without MODELRIG_HOST", "should not be reachable", "allow private networks only")),
+              "do not start it on the network again until the network's profile and the firewall's rules for the program have been examined and the cause fixed",
+              "Do not delete firewall rules to get past it before you know what they do"),
+             ("The rule only allows", "Without MODELRIG_HOST", "should not be reachable", "allow private networks only",
+              "the only rule for the program", "Remove rules")),
         )
         for name, scope, router, limits, public, dialog, promises in cases:
             page = files[name]
@@ -354,33 +355,38 @@ class BuildTests(unittest.TestCase):
             for text in promises:
                 self.assertNotIn(text, text_only, f"{name}: {text}")
 
-            # Every line that runs the server, whatever follows it on the line,
-            # is a start unless it is the pairing command. There are two. Each
-            # runs the bare program and names its address and port first: the
-            # first loopback, the second and last the wildcard.
-            blocks = [html.unescape(block) for block in re.findall(r"<pre>(.*?)</pre>", page, re.S)]
+            # A line that names the server program is one of three, written
+            # exactly: a start, the pairing command, or the rule's -Program.
+            # A line that names the address or the port is one of three too.
+            # There are two starts. Each has its address and port set before
+            # it in the same block: the first loopback, the second and last
+            # the wildcard.
+            blocks = [html.unescape(block) for block in re.findall(r"<pre[^>]*>(.*?)</pre>", page, re.S)]
             starts = []
             for block in blocks:
                 lines = block.splitlines()
                 for number, line in enumerate(lines):
-                    if "modelrig-server-windows-x64.exe" in line and "-Program" not in line and "-pair" not in line:
-                        starts.append((line, "\n".join(lines[:number])))
-            self.assertEqual([line for line, _ in starts], [server, server], name)
-            for (_, before), address in zip(starts, (loopback, wildcard)):
+                    if re.search(r"(?i)modelrig-server", line):
+                        self.assertIn(line, (server, server + " -pair", program), name)
+                    if re.search(r"(?i)modelrig_(host|port)", line):
+                        self.assertIn(line, (loopback, wildcard, port), name)
+                    if line == server:
+                        starts.append("\n".join(lines[:number]))
+            self.assertEqual(len(starts), 2, name)
+            for before, address in zip(starts, (loopback, wildcard)):
                 self.assertEqual(re.findall(r"^\$env:MODELRIG_HOST = .*$", before, re.M), [address], name)
                 self.assertEqual(re.findall(r"^\$env:MODELRIG_PORT = .*$", before, re.M), [port], name)
             self.assertEqual(page.count("$env:MODELRIG_HOST"), 2, name)
 
-            # The rule and the check are each one command, written over
-            # several lines. A backtick continues a line only if nothing
-            # follows it.
+            # The rule is one command, written over several lines. A backtick
+            # continues a line only if nothing follows it. It is the page's
+            # only firewall command: nothing here removes, changes or lists
+            # rules.
             written = next(block for block in blocks if block.startswith("New-NetFirewallRule"))
             self.assertNotRegex(written, r"`[^\n]", name)
             self.assertEqual(" ".join(written.replace("`\n", " ").split()), rule, name)
-            checks = [block for block in blocks if block.startswith("Get-NetConnectionProfile")]
-            self.assertEqual([" ".join(block.split()) for block in checks], [check], name)
-            self.assertIn('Remove-NetFirewallRule -DisplayName "<DisplayName>"', blocks, name)
-            self.assertLess(text_only.index("<pre>Get-NetConnectionProfile"), text_only.index("<pre>Remove-NetFirewallRule"), name)
+            self.assertEqual(re.findall(r"(?i)[a-z]+-netfirewall[a-z]*", text_only), ["New-NetFirewallRule"], name)
+            self.assertNotRegex(text_only, r"(?i)netsh|advfirewall", name)
 
             # Read in this order: the local start, what the wildcard covers,
             # the rule, what the rule does not do, and only then the start on
