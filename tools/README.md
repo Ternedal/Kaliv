@@ -141,6 +141,14 @@ det; det maskerbare ikon er hele fladen. Hero-billedet er uændret.
    faktiske indholdsgennemgang, `source_snapshot.heads` for historiske commits og
    `v1_proofs` for dokumenterede beviser. Behold historiske testdatoer. Et merge
    eller en udgivelse ændrer ikke automatisk et bevis fra `open` til `closed`.
+
+   `updated` og `modified` er to forskellige datoer. `updated` siger, hvornår den
+   dokumenterede status sidst er gennemgået; den står i "Gennemgået"-linjerne, i
+   `llms.txt` og som `qualification_snapshot.reviewed`, og den flyttes kun, når
+   gennemgangen er lavet. `modified` siger, hvornår de udgivne sider sidst er
+   ændret; den står som `lastmod` i sitemappet og `dateModified` i sidernes
+   JSON-LD, og den flyttes ved enhver ændring af indholdet, også en ny release.
+   Buildet stopper, hvis `modified` er ældre end `updated` eller releasens dato.
 3. Kør build og tests som vist øverst. Se både dansk og engelsk i den lokale
    forhåndsvisning, inklusive statuskort og metadata. Ret fælles statusformuleringer
    i `site_copy`, hvis de faktiske forhold kræver en ny tekst.

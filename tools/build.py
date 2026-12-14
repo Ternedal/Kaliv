@@ -254,8 +254,10 @@ def format_date(value, language):
 
 
 def context_for(project):
-    date.fromisoformat(project["updated"])
-    date.fromisoformat(project["latest_release"]["published"])
+    reviewed = date.fromisoformat(project["updated"])
+    published = date.fromisoformat(project["latest_release"]["published"])
+    if date.fromisoformat(project["modified"]) < max(reviewed, published):
+        raise ValueError("modified must not be earlier than updated or latest_release.published")
     if not re.fullmatch(r"\d+\.\d+\.\d+", project["latest_release"]["version"]):
         raise ValueError("latest_release.version must be a stable x.y.z release")
     items = project["v1_proofs"]
