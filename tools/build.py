@@ -68,7 +68,7 @@ MONTHS = {
     "da": ("januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"),
     "en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"),
 }
-WORDS = {"da": ("nul", "ét", "to", "tre", "fire"), "en": ("zero", "one", "two", "three", "four")}
+V1_IDS = {"G01", "G02", "G03", "G05", "G08", "G09", "G10"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 REDIRECT = """(() => {
   const query = new URLSearchParams(location.search);
@@ -265,24 +265,23 @@ def context_for(project):
     if not re.fullmatch(r"\d+\.\d+\.\d+", project["latest_release"]["version"]):
         raise ValueError("latest_release.version must be a stable x.y.z release")
     items = project["v1_proofs"]
-    if {item["id"] for item in items} != {"P01", "P02", "P03", "P04"} or len(items) != 4:
-        raise ValueError("Expected exactly one of each P01 through P04")
+    if {item["id"] for item in items} != V1_IDS or len(items) != len(V1_IDS):
+        raise ValueError("Expected the seven ADR-SYS-001 V1 gates exactly once")
+    for item in items:
+        if item["status"] == "closed" and not re.fullmatch(r"[a-f0-9]{64}", item.get("digest", "")):
+            raise ValueError("A confirmed gate needs its recorded digest")
+    pins = project["v1"]["pins"]
+    if set(pins) != {"ModelRig", "BodyRig", "VoiceRig", "VisionRig"} or not all(
+        re.fullmatch(r"[a-f0-9]{40}", sha) for sha in pins.values()
+    ):
+        raise ValueError("Expected four exact V1 pins")
     if any(item["status"] not in ("open", "closed") for item in items):
         raise ValueError("Proof status must be open or closed")
     context = deepcopy(project)
     closed = sum(item["status"] == "closed" for item in items)
     remaining, total = len(items) - closed, len(items)
     stats = {"closed": closed, "open": remaining, "total": total}
-    for language in WORDS:
-        for label, number in (("closed", closed), ("open", remaining), ("total", total)):
-            stats[f"{label}_word_{language}"] = WORDS[language][number]
-    stats["all_open_da"] = ("alle fire" if not closed else f"{WORDS['da'][remaining]} af fire") + " samlede V1-beviser er fortsat åbne"
-    stats["all_open_en"] = ("all four" if not closed else f"{WORDS['en'][remaining]} of four") + " complete V1 proofs remain open"
-    stats["ledger_open_da"] = "Alle fire står åbne." if not closed else f"{WORDS['da'][remaining].capitalize()} af fire står åbne."
-    stats["ledger_open_en"] = "All four remain open." if not closed else f"{WORDS['en'][remaining].capitalize()} of four remain open."
-    stats["closed_statement_da"] = "Ingen af de fire systembeviser er lukket endnu." if not closed else f"{WORDS['da'][closed].capitalize()} af de fire systembeviser er lukket."
-    stats["closed_statement_en"] = "None of the four system proofs is closed yet." if not closed else f"{WORDS['en'][closed].capitalize()} of the four system proofs {'is' if closed == 1 else 'are'} closed."
-    stats["public_open_en"] = "All four public proof gates remain open." if not closed else f"{WORDS['en'][remaining].capitalize()} of four public proof gates remain open."
+    stats["verdict"] = "QUALIFIED" if remaining == 0 else "INCOMPLETE"
     context["stats"] = stats
     context["proofs"] = {
         item["id"]: {

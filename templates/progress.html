@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0B0A09">
-<meta name="description" content="Udgivne apps, VR og Hub under udvikling samt Kalivs fire V1-kriterier." data-en-content="Released apps, VR and Hub under development, and Kaliv’s four V1 criteria.">
+<meta name="description" content="Hent Kaliv til Windows og Android, se V1-resultaterne, og følg arbejdet med fælles samtaler og hukommelse." data-en-content="Get Kaliv for Windows and Android, see the V1 results and follow work on shared conversations and memory.">
 <meta property="og:title" content="Kaliv — teknik og status" data-en-content="Kaliv — technical status">
-<meta property="og:description" content="Udgivne apps, VR og Hub under udvikling samt Kalivs fire V1-kriterier." data-en-content="Released apps, VR and Hub under development, and Kaliv’s four V1 criteria.">
+<meta property="og:description" content="Hent Kaliv til Windows og Android, se V1-resultaterne, og følg arbejdet med fælles samtaler og hukommelse." data-en-content="Get Kaliv for Windows and Android, see the V1 results and follow work on shared conversations and memory.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="da_DK">
 <meta property="og:locale:alternate" content="en_US">
@@ -21,7 +21,7 @@
 <link rel="apple-touch-icon" href="assets/kaliv-apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
 <title data-en="Kaliv — technical status">Kaliv — teknik og status</title>
-<script type="application/ld+json" data-en-name="Kaliv — technical status" data-en-description="Released apps, VR and Hub under development, and Kaliv’s four V1 criteria.">{"@context": "https://schema.org", "@type": "WebPage", "name": "Kaliv — teknik og status", "description": "Udgivne apps, VR og Hub under udvikling samt Kalivs fire V1-kriterier.", "dateModified": "{{ modified }}", "inLanguage": "da", "url": "https://kaliv.dk/progress.html"}</script>
+<script type="application/ld+json" data-en-name="Kaliv — technical status" data-en-description="Get Kaliv for Windows and Android, see the V1 results and follow work on shared conversations and memory.">{"@context": "https://schema.org", "@type": "WebPage", "name": "Kaliv — teknik og status", "description": "Hent Kaliv til Windows og Android, se V1-resultaterne, og følg arbejdet med fælles samtaler og hukommelse.", "dateModified": "{{ modified }}", "inLanguage": "da", "url": "https://kaliv.dk/progress.html"}</script>
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
@@ -42,7 +42,7 @@
 <article class="status-row">
 <div>
 <h3>Windows / Android</h3>
-<p data-en="Public client files are available.">Offentlige klientfiler er tilgængelige.</p>
+<a class="text-link" href="download.html" data-en="Get Kaliv and check system requirements">Hent Kaliv og se systemkravene</a>
 </div>
 <span class="badge" data-en="Released · v{{ latest_release.version }}">Udgivet · v{{ latest_release.version }}</span>
 </article>
@@ -66,13 +66,23 @@
 <section class="section ">
 <h2 data-en="V1 criteria: {{ stats.closed }} of {{ stats.total }} confirmed">V1-kriterier: {{ stats.closed }} af {{ stats.total }} bekræftet</h2>
 {% include "v1-criteria" %}
-<p data-en="These criteria measure the complete system. Public app downloads and individual test results do not confirm all four.">Kriterierne måler det samlede system. Offentlige app-downloads og enkelte testresultater bekræfter ikke alle fire.</p>
+
 <div class="actions">
 <a class="text-link" href="proofs.html" data-en="View test evidence">Se testbeviser</a>
 <a class="text-link" href="architecture.html" data-en="View architecture">Se arkitekturen</a>
 </div>
 </section>
 <section class="section ">
+<h2 data-en="From computer to phone">Fra computer til telefon</h2>
+<p data-en="The next goal is to start a conversation on Windows and pick it up on Android, even after a restart. This is the focus of Unified.">Næste mål er at kunne begynde en samtale på Windows og fortsætte på Android, også efter en genstart. Det er kernen i Unified.</p>
+<h3 data-en="In development after v{{ v1.version }}">Under udvikling efter v{{ v1.version }}</h3>
+<p data-en="The Android development build lets you resume your last chat, search message text and see which answers came from the cloud. The rig now has code for personal memory with separate permission for each device. Memory is off by default.">I udviklingsudgaven til Android kan du fortsætte din seneste samtale, søge i beskeder og se, hvilke svar der kom fra skyen. Riggen har nu kode til personlig hukommelse med særskilt adgang for hver enhed. Hukommelsen er slået fra som standard.</p>
+<h3 data-en="What remains to be tested">Det mangler vi at afprøve</h3>
+<p data-en="We still need to verify conversation backups and restore, then test on a PC, phone and tablet. A deleted conversation must stay deleted, and a device that loses permission must lose access.">Vi skal stadig kontrollere sikkerhedskopiering og gendannelse af samtaler og afprøve forløbet på pc, telefon og tablet. En slettet samtale skal forblive slettet, og en enhed skal miste adgangen, når tilladelsen trækkes tilbage.</p>
+<a class="text-link" href="{{ unified.source }}" data-en="View the reviewed source">Se den gennemgåede kode</a>
+<a class="text-link" href="{{ unified.plan }}" data-en="See the Unified test plan">Se prøveplanen for Unified</a>
+</section>
+<section class="section">
 <h2 data-en="Sources and further work.">Kilder og videre arbejde.</h2>
 <a class="text-link" href="{{ latest_release.url }}" data-en="Latest ModelRig release">Seneste ModelRig-release</a>
 <a class="text-link" href="{{ kaliv_vr.source_url }}" data-en="Kaliv VR implementation">Kaliv VR-implementering</a>

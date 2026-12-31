@@ -6,6 +6,18 @@ Kaliv er én personlig AI på tværs af Windows, Android, hjemmet (KalivHub) og 
 
 Repoet er kun websitet. Produktets kode ligger i de repositories, der står under [Relaterede repositories](#relaterede-repositories).
 
+## Udgivelse og kvalifikation
+
+[Kaliv 2.0.23](https://github.com/Ternedal/ModelRig/releases/tag/v2.0.23) blev udgivet 25. december 2026.
+[Resultatet fra riggen](https://github.com/Ternedal/ModelRig/issues/2275#issuecomment-8117607579)
+den 27. december dækker de syv V1-krav i ADR-SYS-001. Aktivering i drift er slået fra.
+[Unified](https://github.com/Ternedal/ModelRig/issues/2264#issuecomment-8235593237) er næste mål.
+
+I manifestformat 2.0 har `v1_proofs` syv poster med de formelle numre 01, 02, 03, 05, 08, 09 og 10.
+De tidligere fire overordnede mål kan ikke bruges til at tælle V1-prøverne.
+`v1` fastholder den prøvede version og de fire commits, når `latest_release` ændres.
+`unified` peger på en separat udviklingsversion.
+
 ## Sider
 
 Siderne ligger som skabeloner i `templates/` og bygges til `_site/`:
@@ -18,6 +30,7 @@ Siderne ligger som skabeloner i `templates/` og bygges til `_site/`:
 | `templates/architecture.html` | Systemarkitektur |
 | `templates/proofs.html` | Samlede V1-testbeviser |
 | `templates/progress.html` | Samlet teknisk status og videre læsning |
+| `templates/privacy.html` | Lokal lagring, skyen og adgang til hukommelse |
 | `templates/download.html` | Windows-/Android-downloads og SHA-256-kontrol |
 | `templates/404.html` | Fejlside |
 | `templates/offline.html` | Vises af service workeren uden forbindelse |
