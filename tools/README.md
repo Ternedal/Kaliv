@@ -141,6 +141,9 @@ det; det maskerbare ikon er hele fladen. Hero-billedet er uændret.
    faktiske indholdsgennemgang, `source_snapshot.heads` for historiske commits og
    `v1_proofs` for dokumenterede beviser. Behold historiske testdatoer. Et merge
    eller en udgivelse ændrer ikke automatisk et bevis fra `open` til `closed`.
+   Opdatér kun `v1` med en dokumenteret kørsel. Kontrollér de fire SHA’er og de syv
+   resultater med tilhørende digest mod kilden. `unified.revision` følger den
+   gennemgåede udviklingskode uafhængigt af udgivelsen.
 
    `updated` og `modified` er to forskellige datoer. `updated` siger, hvornår den
    dokumenterede status sidst er gennemgået; den står i "Gennemgået"-linjerne, i

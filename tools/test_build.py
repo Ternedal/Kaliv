@@ -117,16 +117,42 @@ class BuildTests(unittest.TestCase):
                 build(self.root)
 
     def test_proof_state_changes_counts_labels_and_descriptions(self):
-        self.project["v1_proofs"][0]["status"] = "closed"
+        self.project["v1_proofs"][0]["status"] = "open"
         self.save()
         files = build(self.root)["files"]
-        self.assertNotIn("1/4", files["index.html"].decode())
-        self.assertNotIn("1/4", files["brief.html"].decode())
-        self.assertIn("V1-kriterier: 1 af 4 bekræftet", files["proofs.html"].decode())
-        self.assertIn("V1-kriterier: 1 af 4 bekræftet", files["progress.html"].decode())
+        self.assertNotIn("6/7", files["index.html"].decode())
+        self.assertNotIn("6/7", files["brief.html"].decode())
+        self.assertIn("V1-kriterier: 6 af 7 bekræftet", files["proofs.html"].decode())
+        self.assertIn("V1-kriterier: 6 af 7 bekræftet", files["progress.html"].decode())
         self.assertIn('>Bekræftet</span>', files["proofs.html"].decode())
         self.assertIn('>Confirmed</span>', files["en/proofs.html"].decode())
-        self.assertIn("Three of four public proof gates remain open.", files["llms.txt"].decode())
+        self.assertIn("INCOMPLETE (6/7)", files["llms.txt"].decode())
+
+        self.assertIn('>Ikke bekræftet</span>', files["proofs.html"].decode())
+        self.assertIn('>Not confirmed</span>', files["en/proofs.html"].decode())
+
+    def test_qualification_is_bound_to_the_recorded_release(self):
+        self.project["latest_release"]["version"] = "9.8.7"
+        self.save()
+        files = build(self.root)["files"]
+        status = json.loads(files["project.json"])["release_status"]
+        self.assertIn("v" + self.project["v1"]["version"] + " V1: QUALIFIED (7/7)", status)
+        self.assertNotIn("9.8.7", status)
+        self.assertIn(self.project["v1"]["source"], files["en/proofs.html"].decode())
+
+    def test_missing_evidence_and_duplicate_gates_stop_the_build(self):
+        gate = self.project["v1_proofs"][0]
+        for field, value in (("id", "G02"), ("digest", "")):
+            before = gate[field]
+            gate[field] = value
+            self.save()
+            with self.assertRaises(ValueError):
+                build(self.root)
+            gate[field] = before
+        del self.project["v1"]["pins"]["VoiceRig"]
+        self.save()
+        with self.assertRaises(ValueError):
+            build(self.root)
 
     def test_historical_heads_are_resolved_in_pages_and_manifest(self):
         key = "KalivHub-Receiver@physical-proof"
@@ -428,7 +454,7 @@ class BuildTests(unittest.TestCase):
         for name in ("KalivNexus", "LanguageRig"):
             self.assertIn("https://github.com/Ternedal/" + name, manifest["repositories"])
             self.assertIn(name + " status propagation test", files["llms.txt"].decode())
-        self.assertEqual([item["status"] for item in manifest["v1_proofs"]], ["open"] * 4)
+        self.assertEqual([item["status"] for item in manifest["v1_proofs"]], ["closed"] * 7)
 
     def test_vr_implementation_is_visible_without_promoting_system_qualification(self):
         self.project["kaliv_vr"]["status_da"] = "VR status fra manifest"
@@ -449,7 +475,7 @@ class BuildTests(unittest.TestCase):
             self.assertFalse(any("proofs.html" in n.attrs["href"] or "progress.html" in n.attrs["href"] for n in links))
         self.assertIn(self.project["kaliv_vr"]["source_url"], files["llms.txt"].decode())
         manifest = json.loads(files["project.json"])
-        self.assertEqual([p["status"] for p in manifest["v1_proofs"]], ["open"] * 4)
+        self.assertEqual([p["status"] for p in manifest["v1_proofs"]], ["closed"] * 7)
 
 
 if __name__ == "__main__":

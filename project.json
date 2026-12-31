@@ -1,19 +1,19 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "project": "ModelRig",
   "product": "Kaliv",
-  "updated": "2026-11-16",
-  "modified": "2026-12-14",
+  "updated": "2026-12-31",
+  "modified": "2026-12-31",
   "canonical": "https://kaliv.dk/",
   "languages": [
     "da",
     "en"
   ],
   "thesis": "Kaliv is one personal AI across Windows, Android, KalivHub and Quest; ModelRig is the local-first, model-agnostic infrastructure that keeps identity, memory, perception and action under explicit control.",
-  "release_status": "Not yet qualified for V1; {{ stats.public_open_en | lower }}",
+  "release_status": "v{{ v1.version }} V1: {{ stats.verdict }} ({{ stats.closed }}/{{ stats.total }}). Production activation: false.",
   "latest_release": {
-    "version": "2.0.21",
-    "published": "2026-12-13",
+    "version": "2.0.23",
+    "published": "2026-12-25",
     "url": "https://github.com/Ternedal/ModelRig/releases/latest",
     "tag_url": "https://github.com/Ternedal/ModelRig/releases/tag/v{{ latest_release.version }}"
   },
@@ -21,7 +21,8 @@
     "Original voice continuity PR #2205 was closed without merge on 2026-10-16. This historical PR does not establish voice continuity in the latest release.",
     "KalivHub has a manual physical Cast proof and historical Home Assistant/room-first CI evidence. Signed Android mirroring PR #{{ android_mirror.number }} is parked and was closed without merge on {{ android_mirror.closed }}; physical product acceptance is not established by these records.",
     "Nest Hub microphone input remains unverified after the isolated probe returned NotFoundError.",
-    "Cross-surface continuity, restart behavior, latency and extended soak testing remain unqualified for V1."
+    "V1 covers the recorded revisions only. Personal memory, full cross-device continuity, Quest, Nest Hub and physical body acceptance require separate evidence.",
+    "The experimental reasoning route was timed. Its answers have not passed a quality test."
   ],
   "properties": [
     "local-first",
@@ -74,13 +75,13 @@
       "name": "VisionRig",
       "role": "Visual perception and sensor admission",
       "repository": "https://github.com/Ternedal/VisionRig",
-      "status": "Physical camera and Kinect acceptance remains open"
+      "status": "Physical perception passed for the V1 pin. This does not enable continuous sensing."
     },
     {
       "name": "VoiceRig",
       "role": "Voice, prosody and timing",
       "repository": "https://github.com/Ternedal/VoiceRig",
-      "status": "Stable"
+      "status": "Physical voice acceptance passed for the V1 pin. Cross-device voice parity is separate."
     },
     {
       "name": "BodyRig",
@@ -108,39 +109,78 @@
       "name": "KalivNexus",
       "role": "Local-first API discovery, capability registry and guarded MCP inspection",
       "repository": "https://github.com/Ternedal/KalivNexus",
-      "status": "Independent prototype; not integrated with ModelRig. Imported API leads are unverified, and MCP tools/call is disabled."
+      "status": "Offline capability snapshots can be exported and verified. No ModelRig integration or MCP tools/call."
     },
     {
       "name": "LanguageRig",
       "role": "Local Danish language-model adaptation and evaluation",
       "repository": "https://github.com/Ternedal/LanguageRig",
-      "status": "Separate CLI module. GPU training and quality on real Danish books still require rig qualification."
+      "status": "Separate CLI with a Danish evaluation gate. Results on real hardware and books require separate evidence."
     }
   ],
   "v1_proofs": [
     {
-      "id": "P01",
-      "name": "Controlled Core activation",
-      "status": "open",
-      "pass_condition": "Continuity survives restart and model switching without state divergence."
+      "id": "G01",
+      "name": "Software",
+      "name_da": "Software",
+      "status": "closed",
+      "detail_da": "De automatiske kontroller bestod for de fire valgte kodeversioner.",
+      "detail_en": "Automated checks passed for the four recorded revisions.",
+      "digest": "72d174a8760cdb1288adf2e5e2861873e6411bee3124ef0fcb0e2d21c1b68971"
     },
     {
-      "id": "P02",
-      "name": "Physical perception",
-      "status": "open",
-      "pass_condition": "Physical sensor events reach WorldState with accepted, traceable provenance."
+      "id": "G02",
+      "name": "Continuity",
+      "name_da": "Kontinuitet",
+      "status": "closed",
+      "detail_da": "Kaliv bevarede sin identitet gennem hvile, genstart og modelskift i testen.",
+      "detail_en": "Kaliv retained its identity through sleep, restart and a model change in the test.",
+      "digest": "1166e0aab20d6f234ae1c34609a03b23ad10a011620a82476e740be81269e738"
     },
     {
-      "id": "P03",
-      "name": "One persistent person",
-      "status": "open",
-      "pass_condition": "Identity, voice, body and behavior remain coherent across Windows, Android, KalivHub and Quest."
+      "id": "G03",
+      "name": "Vision",
+      "name_da": "Syn",
+      "status": "closed",
+      "detail_da": "VisionRig bestod prøven med fysiske sensorer.",
+      "detail_en": "VisionRig passed the physical sensor test.",
+      "digest": "7cf9f3f2e99d118162a574694c783e41c0815729fa3d3e222f86788fc0844de8"
     },
     {
-      "id": "P04",
-      "name": "Operational proof",
-      "status": "open",
-      "pass_condition": "Latency, soak testing and exact-head checks pass the recorded release manifest."
+      "id": "G05",
+      "name": "Voice",
+      "name_da": "Stemme",
+      "status": "closed",
+      "detail_da": "VoiceRig bestod den fysiske stemmeprøve.",
+      "detail_en": "VoiceRig passed the physical voice test.",
+      "digest": "6102278d9b33fe63fcfe95ac5c1637218acba3d300d19b649db4e48ff7b2cda5"
+    },
+    {
+      "id": "G08",
+      "name": "Latency",
+      "name_da": "Svartid",
+      "status": "closed",
+      "detail_da": "Prøven målte tid. Den vurderede ikke kvaliteten af svarene.",
+      "detail_en": "The test measured response time. It did not assess answer quality.",
+      "digest": "a469e49102201dcdcfb96f04277a780f725580e1199b8c9f7b376ed8b11a58ce"
+    },
+    {
+      "id": "G09",
+      "name": "Recovery",
+      "name_da": "Stabilitet",
+      "status": "closed",
+      "detail_da": "Den afsluttende prøve omfattede 172 målinger over 13 timer og 59 minutter.",
+      "detail_en": "The final recovery test covered 172 samples over 13 hours and 59 minutes.",
+      "digest": "e49b9383b1677d77531eb3b807154f96a6d4720010443082c44c47c4a5938e5e"
+    },
+    {
+      "id": "G10",
+      "name": "Repository authority",
+      "name_da": "Kildekontrol",
+      "status": "closed",
+      "detail_da": "Kontrollen bekræftede, hvilke kodelagre og versioner der lå til grund for testen.",
+      "detail_en": "The check verified which repositories and revisions supplied the tested code.",
+      "digest": "b5e621d64a1a0d8737e8766b8596fe0114bce37ff847ecac00501e5fec9ba2cf"
     }
   ],
   "documents": {
@@ -187,38 +227,28 @@
       "id": "E01",
       "name": "Kaliv v{{ latest_release.version }} release",
       "status": "released",
-      "supports": [
-        "P04"
-      ],
-      "boundary": "Does not prove latency or soak behavior."
+      "supports": [],
+      "boundary": "Download availability is independent of the V1 verdict."
     },
     {
       "id": "E02",
       "name": "Manual ModelRig to Nest Hub run",
       "status": "physical_partial_proof",
-      "supports": [
-        "P03"
-      ],
+      "supports": [],
       "boundary": "Does not cover four surfaces or a recorded handover."
     },
     {
       "id": "E03",
       "name": "Home Assistant-first KalivHub",
       "status": "ci_green",
-      "supports": [
-        "P03",
-        "P04"
-      ],
+      "supports": [],
       "boundary": "Physical HAOS and Nest Hub acceptance remains open."
     },
     {
       "id": "E04",
       "name": "Signed Android display mirror path",
       "status": "parked",
-      "supports": [
-        "P03",
-        "P04"
-      ],
+      "supports": [],
       "boundary": "PR #{{ android_mirror.number }} was closed without merge on {{ android_mirror.closed }}. Restart when KalivHub-Receiver is ready for a sender; phone-to-rig-to-Nest Hub is not physically accepted."
     }
   ],
@@ -230,7 +260,8 @@
     "https://github.com/Ternedal/VisionRig",
     "https://github.com/Ternedal/KalivHub-Receiver",
     "https://github.com/Ternedal/KalivNexus",
-    "https://github.com/Ternedal/LanguageRig"
+    "https://github.com/Ternedal/LanguageRig",
+    "https://github.com/Ternedal/SkyPlayer-Engine"
   ],
   "repository_roles": [
     {
@@ -251,7 +282,8 @@
     "VisionRig": "https://github.com/Ternedal/VisionRig/tree/main",
     "KalivHub-Receiver": "https://github.com/Ternedal/KalivHub-Receiver/tree/main",
     "KalivNexus": "https://github.com/Ternedal/KalivNexus/tree/main",
-    "LanguageRig": "https://github.com/Ternedal/LanguageRig/tree/main"
+    "LanguageRig": "https://github.com/Ternedal/LanguageRig/tree/main",
+    "SkyPlayer-Engine": "https://github.com/Ternedal/SkyPlayer-Engine/tree/main"
   },
   "android_mirror": {
     "number": 2206,
@@ -261,9 +293,6 @@
   "site_copy": {
     "mirror_da": "PR #{{ android_mirror.number }} blev lukket uden merge den {{ android_mirror.closed | date_da }}. Arbejdet er parkeret, indtil KalivHub-Receiver er klar til den komponent, der sender data til skærmen. De tidligere testresultater på {{ heads.signed_android | short }} er historisk evidens; telefon→rig→Nest Hub er ikke fysisk accepteret.",
     "mirror_en": "PR #{{ android_mirror.number }} was closed without merge on {{ android_mirror.closed | date_en }}. Work is parked until KalivHub-Receiver is ready for the component that sends data to the display. The earlier test results at {{ heads.signed_android | short }} are historical evidence; phone→rig→Nest Hub has not passed physical acceptance.",
-    "proofs_aria_en": "{{ stats.open_word_en | capitalize }} open V1 proofs",
-    "proofs_description_en": "What Kaliv and ModelRig can prove now — and the {{ stats.open_word_en }} concrete results still missing before V1.",
-    "proofs_twitter_en": "What is proven now — and the {{ stats.open_word_en }} concrete results still missing before V1.",
     "available_da": "Windows og Android: Udgivet. VR og Hub: Under udvikling.",
     "available_en": "Windows and Android: Released. VR and Hub: Under development.",
     "requirements_da": "Til lokal AI skal du bruge en rig: din egen Windows- eller Linux-maskine med ModelRig. Krav til GPU og hukommelse afhænger af modellen.",
@@ -293,13 +322,31 @@
     "state": "under_development",
     "status_da": "Under udvikling",
     "status_en": "Under development",
-    "source_revision": "884c294cf2e114fd1d7d0dc1868acea142675547",
-    "source_url": "https://github.com/Ternedal/ModelRig/blob/884c294cf2e114fd1d7d0dc1868acea142675547/vr/README.md",
+    "source_revision": "d28ac93b66c051c6021c324c745e19fb139a95f4",
+    "source_url": "https://github.com/Ternedal/ModelRig/blob/d28ac93b66c051c6021c324c745e19fb139a95f4/vr/README.md",
     "setup_url": "https://github.com/Ternedal/ModelRig/blob/main/vr/README.md#build"
   },
   "kaliv_hub": {
     "state": "under_development",
     "status_da": "Under udvikling",
     "status_en": "Under development"
+  },
+  "v1": {
+    "version": "2.0.23",
+    "recorded": "2026-12-27",
+    "source": "https://github.com/Ternedal/ModelRig/issues/2275#issuecomment-8117607579",
+    "production_activation": false,
+    "pins": {
+      "ModelRig": "123d5ba543d571c9dc8e2aeae80218347f04b4fa",
+      "VoiceRig": "6067684a0b47ac18ea110cee7d016017b7267f3d",
+      "VisionRig": "1ea8c50ed0aa1e1cc3a6b249432c8549dea97c56",
+      "BodyRig": "18defa5a3af6aa8379111fe121498e3f1146b586"
+    }
+  },
+  "unified": {
+    "revision": "d28ac93b66c051c6021c324c745e19fb139a95f4",
+    "source": "https://github.com/Ternedal/ModelRig/tree/d28ac93b66c051c6021c324c745e19fb139a95f4",
+    "plan": "https://github.com/Ternedal/ModelRig/issues/2264#issuecomment-8235593237",
+    "state": "In development. The Windows and Android handover and the separate personal memory trial still require physical acceptance."
   }
 }
